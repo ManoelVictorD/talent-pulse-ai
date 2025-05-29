@@ -1,0 +1,30 @@
+# Ignorar a pasta do ambiente virtual
+venv/
+.venv/
+env/
+
+# Ignorar arquivos de cache e compilação do Python
+__pycache__/
+*.pyc
+*.pyd
+*.pyo
+
+# Ignorar arquivos gerados automaticamente
+*.log
+*.temp
+.DS_Store # Arquivos do macOS
+
+# Ignorar a pasta 'data' (Opcional, mas recomendado para dados brutos/grandes)
+# IMPORTANTE: Se você IGNORAR a pasta 'data', ela não será enviada ao GitHub.
+# O projeto vai rodar localmente, mas um novo usuário terá que rodar o `coleta_dados.py` primeiro.
+# Para este projeto, que gera dados, faz sentido ignorar a pasta 'data'
+# para que o recrutador não baixe um arquivo xlsx potencialmente grande,
+# e sim execute o fluxo do zero, comprovando sua capacidade de coleta.
+data/
+
+# Ignorar arquivos específicos do Streamlit que podem ser gerados localmente
+.streamlit/
+*.toml # Se você tiver um config.toml e não quiser que ele seja versionado
+
+# Ignorar arquivos de IDEs populares (Ex: VS Code)
+.vscode/
