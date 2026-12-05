@@ -302,15 +302,56 @@ def test_extrair_resumo_ok_volta_uma_vez(monkeypatch):
         driver, "https://www.infojobs.com.br/vaga-de-teste.aspx",
         _FakeRobots(permitir=True),
     )
-    # O que este teste prova é a correção do back(): a navegação aconteceu,
-    # então o driver volta à lista exatamente 1x. O retorno é
-    # RESUMO_NAO_ENCONTRADO por um defeito LATENTE nos seletores (fora do
-    # escopo P0 — ver AUDIT-FIX-REPORT.md §8): os SELETORES_DESCRICAO usam
-    # {"class_": ...} no dicionário de attrs do BeautifulSoup, e o bs4 só
-    # reconhece "class" nessa posição ("class_" só vale como kwarg) — por
-    # isso nenhum seletor de descrição casa e o resumo nunca é encontrado.
-    # O mesmo vale para SELETOR_CARDS/SELETOR_EMPRESA/SELETOR_LOCALIZACAO.
-    assert resultado == coleta_dados.RESUMO_NAO_ENCONTRADO and driver.back_calls == 1
+    # Corrigido em P1 (antes: os SELETORES_DESCRICAO usavam {"class_": ...}
+    # no dicionário de attrs, e o bs4 só reconhece "class" nessa posição —
+    # a descrição nunca era encontrada e o resumo virava
+    # RESUMO_NAO_ENCONTRADO; ver AUDIT-FIX-REPORT.md §8). Agora a
+    # descrição é encontrada e o driver volta à lista exatamente 1x.
+    assert resultado == "Descrição da vaga com Python e Go." and driver.back_calls == 1
+
+
+# ---------------------------------------------------------------------------
+# 7b. Seletores bs4 — regressão do bug "class_" → "class" (P1)
+# ---------------------------------------------------------------------------
+def test_seletor_cards_encontra_cards_reais():
+    # Antes da correção, find_all("div", {"class_": "js_rowCard"}) devolvia
+    # [] — a coleta real encontrava 0 cards e abortava a página.
+    from bs4 import BeautifulSoup
+
+    html = (
+        '<html><body>'
+        '<div class="js_rowCard"><a class="text-decoration-none" href="/vaga-1">'
+        '<h2 class="h3 font-weight-bold text-body mb-8">Dev Python</h2></a>'
+        '<div class="text-body"><strong>Empresa A</strong></div>'
+        '<div class="small text-medium mr-24">São Paulo, SP</div></div>'
+        '<div class="js_rowCard"><a class="text-decoration-none" href="/vaga-2">'
+        '<h2 class="h3 font-weight-bold text-body mb-8">Dev Go</h2></a>'
+        '<div class="text-body"><strong>Empresa B</strong></div>'
+        '<div class="small text-medium mr-24">Belo Horizonte, MG</div></div>'
+        "</body></html>"
+    )
+    soup = BeautifulSoup(html, "html.parser")
+    cards = soup.find_all(*coleta_dados.SELETOR_CARDS)
+    assert len(cards) == 2
+
+
+def test_extrair_card_encontra_empresa_e_localizacao():
+    # Antes da correção, empresa e localização sempre voltavam "N/A"
+    # (SELETOR_EMPRESA/SELETOR_LOCALIZACAO com {"class_": ...}).
+    from bs4 import BeautifulSoup
+
+    html = (
+        '<div class="js_rowCard"><a class="text-decoration-none" href="/vaga-1">'
+        '<h2 class="h3 font-weight-bold text-body mb-8">Dev Python</h2></a>'
+        '<div class="text-body"><strong>Empresa A</strong></div>'
+        '<div class="small text-medium mr-24">São Paulo, SP</div></div>'
+    )
+    card = BeautifulSoup(html, "html.parser").find(*coleta_dados.SELETOR_CARDS)
+    dados = coleta_dados.extrair_card(card)
+    assert dados["titulo"] == "Dev Python"
+    assert dados["empresa"] == "Empresa A"
+    assert dados["localizacao"] == "São Paulo"
+    assert dados["link"] == "https://www.infojobs.com.br/vaga-1"
 
 
 # ---------------------------------------------------------------------------

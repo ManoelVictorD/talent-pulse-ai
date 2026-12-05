@@ -42,18 +42,18 @@ logger = config.setup_logging()
 # Seletores da página de resultados do Infojobs. Se o site mudar o layout,
 # estes são os únicos pontos a ajustar — o restante do código não depende
 # de classes específicas.
-SELETOR_CARDS = ("div", {"class_": "js_rowCard"})
-SELETOR_LINK_TITULO = ("a", {"class_": "text-decoration-none"})
-SELETOR_TITULO_H2 = ("h2", {"class_": "h3 font-weight-bold text-body mb-8"})
-SELETOR_EMPRESA = ("div", {"class_": "text-body"})
-SELETOR_LOCALIZACAO = ("div", {"class_": "small text-medium mr-24"})
+SELETOR_CARDS = ("div", {"class": "js_rowCard"})
+SELETOR_LINK_TITULO = ("a", {"class": "text-decoration-none"})
+SELETOR_TITULO_H2 = ("h2", {"class": "h3 font-weight-bold text-body mb-8"})
+SELETOR_EMPRESA = ("div", {"class": "text-body"})
+SELETOR_LOCALIZACAO = ("div", {"class": "small text-medium mr-24"})
 
 # Seletores da descrição na página de detalhes, em ordem de preferência.
 SELETORES_DESCRICAO = [
-    ("p", {"class_": "mb-16 text-break white-space-pre-line"}),
-    ("div", {"class_": "my-24 text-medium white-space-pre-line"}),
-    ("div", {"class_": "box-body text-body"}),
-    ("div", {"class_": "vacancy-description"}),
+    ("p", {"class": "mb-16 text-break white-space-pre-line"}),
+    ("div", {"class": "my-24 text-medium white-space-pre-line"}),
+    ("div", {"class": "box-body text-body"}),
+    ("div", {"class": "vacancy-description"}),
 ]
 
 RESUMO_NAO_ENCONTRADO = "Resumo não encontrado."
