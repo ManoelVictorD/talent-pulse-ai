@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   test:
-    name: Testes de fumaça (44 asserções)
+    name: Testes (pytest)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

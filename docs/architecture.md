@@ -1,9 +1,10 @@
 # Arquitetura — TalentPulse AI
 
 **Data:** 2026-12-05
-**Estado:** descreve o código como ele está hoje (commit `dffe0fc` + correções
-não commitadas da auditoria 2026-12-05). Nada aqui é aspiracional: se um
-comportamento não está no código, ele não está neste documento.
+**Estado:** descreve o código como ele está hoje (P1, 2026-12-05 —
+APIs de empregos, Presidio/LGPD, Airflow, a11y). Nada aqui é
+aspiracional: se um comportamento não está no código, ele não está
+neste documento.
 
 ## 1. Casos de uso e restrições
 
@@ -11,19 +12,26 @@ comportamento não está no código, ele não está neste documento.
 
 | # | Caso de uso | Quem | O que acontece |
 |---|---|---|---|
-| CU1 | Coletar vagas de Desenvolvedor Software | Operador do projeto | `coleta_dados.py` abre o Infojobs com Selenium, percorre até 3 páginas de resultados e salva `data/vagas_infojobs_brutas.xlsx` |
-| CU2 | Extrair tecnologias, nível e modalidade | Pipeline (automático) | `processamento_dados.py` lê o Excel bruto, normaliza os resumos, extrai tecnologias por casamento de palavra isolada, classifica nível e modalidade, e salva `data/vagas_infojobs_processadas.xlsx` |
-| CU3 | Gerar gráficos estáticos | Operador do projeto | `analise_dados.py` calcula contagens e salva 4 PNGs em `data/` |
+| CU1 | Coletar vagas de Desenvolvedor Software | Operador do projeto | `coleta_dados.py` tenta primeiro as APIs (`fontes_api.py`); se nenhuma devolver vagas, abre o Infojobs com Selenium, percorre até 3 páginas de resultados e salva `data/vagas_infojobs_brutas.xlsx` |
+| CU2 | Extrair tecnologias, nível e modalidade | Pipeline (automático) | `processamento_dados.py` lê o Excel bruto, normaliza os resumos, extrai tecnologias por casamento de palavra isolada, classifica nível e modalidade, desidentifica os resumos (LGPD) e aplica a retenção, e salva `data/vagas_infojobs_processadas.xlsx` |
+| CU3 | Gerar gráficos estáticos | Operador do projeto | `analise_dados.py` calcula contagens e salva 4 PNGs em `data/` + `data/resumo_graficos.txt` (alternativa em texto) |
 | CU4 | Explorar os dados no dashboard | Qualquer pessoa com o Excel processado | `streamlit run dashboard_app.py` abre o painel interativo com filtros, métricas, gráficos e tabela |
 | CU5 | Rodar o fluxo completo | Operador do projeto | `executar_fluxo.sh` (macOS/Linux) ou `executar_fluxo.bat` (Windows) roda coleta → processamento → análise em sequência, parando no primeiro erro |
+| CU6 | Agendar a coleta diária | Airflow | A DAG `talentpulse_pipeline` roda coleta → processamento → análise 1x/dia às 06:00 (America/Sao_Paulo) — ver `docs/agendamento-airflow.md` |
+| CU7 | Desidentificar dados pessoais | Pipeline (automático) | `privacidade.py` substitui e-mail, telefone, CPF (e nomes, com Presidio) por marcadores antes de salvar o dataset processado — ver `docs/privacidade-lgpd.md` |
 
 ### Restrições
 
-- **Fonte única, sem API:** o Infojobs não oferece API pública para estas
-  vagas; a coleta é scraping de HTML com Selenium + Chrome. Os seletores
-  (`js_rowCard`, classes de título/empresa/localização/descrição) são a
-  estrutura real do site encontrada pelo autor — se o site mudar o layout,
-  a coleta degrada (ver §4, "modos de falha").
+- **APIs primeiro, scraping como fallback:** as vagas vêm de APIs
+  públicas de empregos (Arbeitnow e AI Dev Jobs sem chave; Adzuna com
+  chave gratuita — ver `docs/fontes-de-dados.md`). O scraping do
+  Infojobs (Selenium + Chrome) só roda quando as APIs não devolvem
+  nada. Os seletores (`js_rowCard`, classes de título/empresa/
+  localização/descrição) são a estrutura real do site — se o site
+  mudar o layout, a coleta degrada (ver §4, "modos de falha"). O bug
+  dos seletores `{"class_": ...}` (o bs4 só reconhece `"class"` no
+  dicionário de `attrs`) foi corrigido em P1 — a coleta real
+  encontrava 0 cards antes disso.
 - **Conformidade com robots.txt:** antes de acessar qualquer URL, o coletor
   consulta o `robots.txt` do Infojobs (`urllib.robotparser`). O arquivo
   proíbe `/detailvacancy.aspx` (página de detalhes legada); URLs bloqueadas
@@ -36,32 +44,38 @@ comportamento não está no código, ele não está neste documento.
 - **Execução local, um usuário:** o dashboard é um app Streamlit local; não
   há autenticação, multiusuário ou backend. Os dados vivem em arquivos
   Excel na pasta `data/` (ignorada pelo Git).
-- **Sem credenciais:** o projeto não tem login, token ou chave de API. As
-  únicas variáveis de ambiente são parâmetros operacionais (URL, limites,
-  delays, User-Agent, nível de log) — ver `.env.example`.
-- **Python 3.11+ / 12 dependências diretas pinadas** (`requirements.txt`):
+- **Credenciais:** só a Adzuna exige chave (`app_id` + `app_key`,
+  gratuitas, via `.env` — sem elas a fonte é pulada, nunca é erro).
+  Não há login, token ou senha no projeto. As demais variáveis de
+  ambiente são parâmetros operacionais — ver `.env.example`.
+- **Python 3.11+ / 13 dependências diretas pinadas** (`requirements.txt`):
   Selenium, Streamlit, pandas, BeautifulSoup, matplotlib, seaborn, plotly,
-  wordcloud, openpyxl, numpy, python-dotenv, webdriver-manager.
+  wordcloud, openpyxl, numpy, python-dotenv, webdriver-manager, requests.
+  O Presidio é opcional (ver `docs/privacidade-lgpd.md`).
+- **Agendamento:** DAG diária do Airflow (06:00, America/Sao_Paulo);
+  `executar_fluxo.*` continua para uso manual. Ver
+  `docs/agendamento-airflow.md`.
 
 ## 2. Visão geral (high-level design)
 
 ```
-Infojobs (HTML, via Chrome/Selenium)
-        │  respeita robots.txt, headless, User-Agent identificado
+APIs de empregos (Arbeitnow, AI Dev Jobs, Adzuna)
+        │  JSON estruturado, sem navegador (Adzuna: chave gratuita)
         ▼
-coleta_dados.py ──► data/vagas_infojobs_brutas.xlsx
-                        │  título, empresa, localização, link,
-                        │  resumo, data_coleta
-                        ▼
-processamento_dados.py ──► data/vagas_infojobs_processadas.xlsx
+fontes_api.py ──► data/vagas_infojobs_brutas.xlsx ◄── coleta_dados.py
+                        │  título, empresa, localização, link,    (fallback:
+                        │  resumo, data_coleta, fonte               Infojobs via
+                        ▼                                            Chrome/Selenium,
+processamento_dados.py ──► data/vagas_infojobs_processadas.xlsx      respeita robots.txt)
                         │  + tecnologias_encontradas,
                         │    nivel_experiencia, modalidade_trabalho
+                        │  (resumos desidentificados — LGPD)
                         ▼
         ┌───────────────┴───────────────┐
         ▼                               ▼
 analise_dados.py                dashboard_app.py
 4 PNGs em data/                 Streamlit (filtros, métricas,
-                                gráficos, tabela, nuvem de palavras)
++ resumo_graficos.txt            gráficos, tabela, nuvem de palavras)
 ```
 
 Princípios que o desenho segue:
@@ -76,7 +90,8 @@ Princípios que o desenho segue:
 - **Funções puras onde importa:** a extração de tecnologias, nível e
   modalidade é feita por funções puras e pré-compiladas
   (`processamento_dados.py`), testáveis sem navegador — é onde vive a
-  suíte de fumaça (`tests/test_smoke.py`, 44 asserções).
+  maior parte da suíte (`tests/`, 66 testes passando + 1 pulado
+  — o caminho Presidio, que exige modelo spaCy).
 - **Configuração centralizada:** `config.py` é a única fonte de caminhos e
   parâmetros; todos os scripts importam dele. Nada de caminhos relativos
   espalhados pelo código.
@@ -122,13 +137,42 @@ Princípios que o desenho segue:
   com `driver.back()` **somente se a navegação de fato aconteceu**
   (flag `navegou`) — se `driver.get()` falhar, não há `back()` e as
   páginas restantes não se perdem.
-- `main()`: sempre salva o Excel bruto com as colunas definidas, mesmo sem
-  nenhuma vaga; retorna 1 quando nada foi coletado.
-- **Defeito latente conhecido (não corrigido no P0, ver
-  `AUDIT-FIX-REPORT.md` §8):** os seletores usam `{"class_": ...}` no
-  dicionário de `attrs` do BeautifulSoup, mas o bs4 só reconhece `"class"`
-  nessa posição — os seletores de cards, empresa, localização e descrição
-  nunca casam. A coleta real precisa dessa correção antes do primeiro uso.
+- `main()`: tenta as APIs primeiro (`fontes_api.coletar_vagas_api()`);
+  só abre o Selenium quando as APIs não devolvem nada. Sempre salva o
+  Excel bruto com as colunas definidas, mesmo sem nenhuma vaga; retorna
+  1 quando nada foi coletado.
+- **Corrigido em P1 (ver `AUDIT-FIX-REPORT.md` §8):** os seletores
+  usavam `{"class_": ...}` no dicionário de `attrs` do BeautifulSoup,
+  mas o bs4 só reconhece `"class"` nessa posição — os seletores de
+  cards, empresa, localização e descrição nunca casavam e a coleta
+  real encontrava 0 cards. Agora usam `{"class": ...}`.
+
+### `fontes_api.py` — clientes das APIs de empregos
+
+- `coletar_arbeitnow()` (sem chave, 300/página, filtro de relevância
+  por palavra-chave no cliente — a API não tem busca), `coletar_aidevjobs()`
+  (sem chave, leitura pública, `q=developer`) e `coletar_adzuna()`
+  (chave gratuita; sem chaves, pulada com aviso).
+- `_limpar_html()`: desfaz o escape HTML **antes** de extrair o texto
+  (a Arbeitnow devolve HTML escapado; sem isso, atributos como
+  `data-ccp-props` sobrevivem como texto).
+- Sessão `requests` com retentativas (3x, backoff) e User-Agent curto
+  (`talent-pulse-ai/1.0`) — o UA completo de `config.py` é rejeitado
+  pelo proxy de egresso desta VM. Ver `docs/fontes-de-dados.md`.
+- `coletar_vagas_api()`: mescla as fontes habilitadas e remove
+  duplicatas por `link`. Uma fonte que falha não derruba as outras.
+- `main()`: coleta só das APIs e salva o bruto (mesmo arquivo do scraper).
+
+### `privacidade.py` — desidentificação (LGPD) e retenção
+
+- `desidentificar_texto()` / `desidentificar_dataframe()`: Presidio
+  quando disponível (e-mail, telefone, CPF com dígito verificador,
+  nomes por NER), fallback por regex (e-mail, telefone BR, CPF
+  validado). Nomes sem NER não são detectados — limitação documentada.
+- `aplicar_retencao()`: descarta linhas com `data_coleta` além do
+  prazo (padrão 365 dias no processado). `excluir_vaga_por_link()`:
+  atende pedido de exclusão (LGPD, Art. 18).
+- Ver `docs/privacidade-lgpd.md`.
 
 ### `processamento_dados.py` — extração por palavras-chave
 
@@ -167,14 +211,19 @@ Princípios que o desenho segue:
   tratadas como ausentes → `Não Especificada`.
 - `processar()`: valida as colunas obrigatórias, remove duplicatas
   (título + empresa + localização + link), limpa resumos e aplica as três
-  extrações; `main()` lê o Excel bruto e salva o processado.
+  extrações; `main()` lê o Excel bruto, desidentifica os resumos e aplica
+  a retenção (quando `TALENTPULSE_DESIDENTIFICAR_DADOS=true`, o padrão),
+  e salva o processado.
 
 ### `analise_dados.py` — gráficos estáticos
 
 - `analisar()`: contagens por localização, tecnologias (top 10),
   nível e modalidade, com log do resumo.
 - `gerar_graficos()`: salva 4 PNGs em `data/` (top 10 localizações,
-  top 10 tecnologias, nível, modalidade). Usa `hue` = mesma variável do
+  top 10 tecnologias, nível, modalidade) com paletas ColorBrewer
+  (`Set2` para categorias, `Blues` para séries com ordem) e valor
+  escrito sobre cada barra; e `data/resumo_graficos.txt`, a alternativa
+  em texto dos gráficos. Usa `hue` = mesma variável do
   eixo x com `legend=False` nos `barplot` (o uso de `palette` sem `hue`
   foi descontinuado no seaborn 0.13+). Séries vazias são puladas com
   aviso em log, não com erro.
@@ -211,8 +260,24 @@ Princípios que o desenho segue:
   Excel e o link real do repositório.
 - CSS: tema escuro com seletores estáveis (`[data-testid="..."]`); as
   antigas classes `.st-emotion-cache-*` e `.stButton`/`.stSelectbox`/...
-  foram migradas (verificação visual pendente — Streamlit não instalado
-  neste ambiente).
+  foram migradas.
+- **Acessibilidade:** paletas ColorBrewer (`Set2`/`Blues`/`YlGnBu`),
+  valor escrito sobre cada barra, e alternativa em texto
+  (`texto_alternativo()`) abaixo de cada gráfico — leitores de tela não
+  leem gráficos. O heatmap tem os valores escritos nas células
+  (`annot=True`) e os 5 maiores valores em texto.
+- **Verificação visual (P1, 2026-12-05):** o dashboard foi executado
+  com `streamlit run` nesta VM e respondeu HTTP 200 — ver
+  `AUDIT-FIX-REPORT.md` (registro P1).
+
+### `dags/talentpulse_pipeline.py` + `docker-compose.yml` — agendamento
+
+- DAG diária (06:00, America/Sao_Paulo): `coleta` → `processamento` →
+  `analise`, cada uma rodando o script correspondente, com 1 retentativa
+  após 5 minutos. `docker-compose.yml` sobe Postgres + Airflow
+  (LocalExecutor, imagem `apache/airflow:2.10.5`). Ver
+  `docs/agendamento-airflow.md` — a execução ao vivo ainda não foi
+  verificada (Docker ausente nesta VM).
 
 ### Scripts de fluxo
 
@@ -223,17 +288,19 @@ Princípios que o desenho segue:
 
 ## 4. Fluxo de dados
 
-1. **Coleta** — `coleta_dados.py` produz `data/vagas_infojobs_brutas.xlsx`
-   com as colunas `titulo, empresa, localizacao, link, resumo,
-   data_coleta`. Uma linha por vaga; `resumo` pode ser um dos marcadores
-   de falha (`Resumo não encontrado.`, `Erro ao carregar resumo.`,
-   `Resumo não disponível (robots.txt).`) ou `N/A` nos demais campos
-   quando o card não traz a informação.
+1. **Coleta** — `fontes_api.py` e/ou `coleta_dados.py` produzem
+   `data/vagas_infojobs_brutas.xlsx` com as colunas `titulo, empresa,
+   localizacao, link, resumo, data_coleta, fonte`. Uma linha por vaga;
+   `resumo` pode ser um dos marcadores de falha (`Resumo não encontrado.`,
+   `Erro ao carregar resumo.`, `Resumo não disponível (robots.txt).`) ou
+   `N/A` nos demais campos quando a fonte não traz a informação.
 2. **Processamento** — `processamento_dados.py` produz
    `data/vagas_infojobs_processadas.xlsx`: as mesmas colunas mais
    `resumo_limpo`, `tecnologias_encontradas` (nomes canônicos separados
    por vírgula, ou `Nenhuma tecnologia chave encontrada`),
-   `nivel_experiencia` e `modalidade_trabalho`. Duplicatas removidas.
+   `nivel_experiencia` e `modalidade_trabalho`. Duplicatas removidas;
+   resumos desidentificados; linhas além do prazo de retenção
+   descartadas.
 3. **Consumo** — `analise_dados.py` e `dashboard_app.py` leem **somente**
    o Excel processado e validam as 8 colunas obrigatórias antes de usar.
    O dashboard nunca escreve dados; o cache (`ttl=3600`) é invalidado
@@ -246,6 +313,7 @@ Princípios que o desenho segue:
 
 | Falha | Comportamento |
 |---|---|
+| Uma API falha (rede/HTTP) | Só aquela fonte perde as vagas; as demais continuam; se todas zerarem, o scraper roda como fallback |
 | Infojobs muda o layout | Cards não carregam (`WebDriverWait` expira) → aviso em log e coleta interrompida; arquivo bruto salvo vazio, com colunas |
 | robots.txt bloqueia a lista | Coleta aborta antes de abrir o navegador; arquivo bruto salvo vazio |
 | robots.txt bloqueia um detalhe | Só aquele resumo vira `Resumo não disponível (robots.txt).` |
@@ -269,38 +337,44 @@ Princípios que o desenho segue:
 - **Dados raspados e LGPD:** as vagas coletadas são anúncios públicos
   (título, empresa, localização, link, descrição). Descrições de vagas
   podem conter dados pessoais (ex.: nome/e-mail do recrutador no texto do
-  anúncio). Esses dados ficam **somente locais** (`data/`, ignorada pelo
-  Git), sem publicação, compartilhamento ou envio a terceiros; a retenção
-  é o tempo que os arquivos permanecerem na máquina do operador, e a
-  exclusão é a remoção dos arquivos. Não há tratamento de dado pessoal
-  sensível (a LGPD, art. 11, trata dados biométricos/saúde/etc. — fora do
-  escopo deste projeto). Ver `SECURITY.md`.
-- **Dependências:** 12 dependências diretas pinadas; Dependabot semanal e
+  anúncio). Desde P1, os resumos são **desidentificados antes de salvar
+  o dataset processado** (`privacidade.py` — Presidio quando disponível,
+  fallback por regex; ver `docs/privacidade-lgpd.md`), com retenção de
+  90 dias (bruto) e 365 dias (processado) e exclusão por link (LGPD,
+  Art. 18). Esses dados ficam **somente locais** (`data/`, ignorada pelo
+  Git), sem publicação, compartilhamento ou envio a terceiros. Não há
+  tratamento de dado pessoal sensível (a LGPD, art. 11, trata dados
+  biométricos/saúde/etc. — fora do escopo deste projeto). Ver `SECURITY.md`.
+- **Dependências:** 13 dependências diretas pinadas; Dependabot semanal e
   varredura com Bandit, Semgrep, CodeQL e Gitleaks no CI
   (`.github/workflows/ci.yml`).
 
 ## 6. Escala, trade-offs e o que NÃO fazer
 
-- **Escala atual:** ~60 vagas por coleta, 1 operador, execução manual ou
-  por script. O Excel como datastore é adequado aqui — e é o teto: acima
-  de alguns milhares de linhas, ou com coletas concorrentes, seria preciso
-  um banco (SQLite/PostgreSQL) e um formato colunar.
-- **Selenium vs. `requests`:** o site renderiza conteúdo via JavaScript e
-  tem popup de confirmação; Selenium resolve isso, ao custo de um Chrome
-  real (lento, frágil a mudanças de layout, ~5–7 min por coleta de 3
-  páginas). Migrar para `requests` + parsing estático só vale se o HTML
-  da lista vier pronto do servidor — não verificado.
+- **Escala atual:** ~60 vagas por coleta via scraper, ~240 via APIs,
+  1 operador, execução manual ou agendada. O Excel como datastore é
+  adequado aqui — e é o teto: acima de alguns milhares de linhas, ou com
+  coletas concorrentes, seria preciso um banco (SQLite/PostgreSQL) e um
+  formato colunar.
+- **Selenium vs. APIs:** o scraping (Selenium + Chrome) é agora o
+  fallback; a fonte principal são as APIs de empregos (JSON estruturado,
+  sem navegador). O Selenium continua necessário só para o Infojobs
+  (renderização JS + popup). Ver `docs/fontes-de-dados.md`.
 - **Streamlit como frontend:** adequado para um painel de análise local
   de um usuário; não é um produto multiusuário (sem auth, sem
   persistência de estado entre sessões, cache em memória). Se o painel
   for publicado, é preciso avaliar autenticação e de onde vêm os dados.
 - **Heurística por regex, não NLP/ML:** a extração de tecnologias e nível
   é casamento de palavras + regras de prioridade. É adequada ao volume e
-  é explicável/testável (44 asserções de fumaça), mas não classifica casos
+  é explicável/testável (66 testes), mas não classifica casos
   ambíguos ("atuar com seniores", "não precisa ser sênior" no resumo —
   mitigado pela prioridade do título, não eliminado). Classificação por
   modelo seria outro projeto.
 - **Paginação fixa em 3:** mais páginas = mais dados e mais tempo/risco de
   bloqueio; o valor é ajustável no `.env` sem tocar no código.
-- **Sem agendamento:** não há cron/scheduler no repositório; a coleta é
-  disparada manualmente (`executar_fluxo.*`). Agendamento é item de P1.
+- **Agendamento:** DAG diária do Airflow (06:00); a execução ao vivo
+  ainda não foi verificada (Docker ausente nesta VM) — ver
+  `docs/agendamento-airflow.md`.
+- **Persistência:** o Excel continua sendo o datastore; a migração para
+  Scrapy + MongoDB com dedup persistente está documentada em
+  `docs/migracao-scrapy-mongodb.md` (não implementada).

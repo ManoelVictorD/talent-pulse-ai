@@ -6,7 +6,11 @@ Etapas:
     3. Extrai e normaliza tecnologias-chave (com sinônimos).
     4. Extrai o nível de experiência (título tem prioridade sobre o resumo).
     5. Extrai a modalidade de trabalho (Remota / Híbrida / Presencial).
-    6. Salva ``data/vagas_infojobs_processadas.xlsx``.
+    6. Desidentifica dados pessoais dos resumos (LGPD — ver privacidade.py;
+       desligável por TALENTPULSE_DESIDENTIFICAR_DADOS=false).
+    7. Aplica a retenção: descarta vagas além do prazo da política
+       (TALENTPULSE_RETENCAO_PROCESSADO_DIAS, padrão 365 dias).
+    8. Salva ``data/vagas_infojobs_processadas.xlsx``.
 
 Uso:
     python processamento_dados.py
@@ -331,6 +335,20 @@ def main() -> int:
     except ValueError as exc:
         logger.error("Falha de validação: %s", exc)
         return 1
+
+    # LGPD: desidentifica os resumos antes de salvar o dataset que o
+    # dashboard lê (e-mail, telefone, CPF, nomes com Presidio quando
+    # disponível; fallback por regex — ver privacidade.py).
+    if config.DESIDENTIFICAR_DADOS:
+        from privacidade import aplicar_retencao, desidentificar_dataframe
+
+        df_vagas_limpo, _trocas = desidentificar_dataframe(df_vagas_limpo)
+        df_vagas_limpo, _removidos = aplicar_retencao(df_vagas_limpo)
+    else:
+        logger.warning(
+            "Desidentificação desligada (TALENTPULSE_DESIDENTIFICAR_DADOS=false); "
+            "os resumos vão para o dataset processado com os dados pessoais."
+        )
 
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     df_vagas_limpo.to_excel(arquivo_saida, index=False)

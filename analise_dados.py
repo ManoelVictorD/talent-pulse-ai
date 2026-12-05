@@ -1,7 +1,9 @@
 """Análise dos dados processados e geração de visualizações.
 
 Gera contagens (localização, tecnologias, nível, modalidade) e salva
-quatro gráficos PNG em ``data/``:
+quatro gráficos PNG em ``data/`` (paletas ColorBrewer + valor escrito
+em cada barra — a11y) e ``data/resumo_graficos.txt`` com a alternativa
+em texto dos gráficos:
     - top10_localizacoes.png
     - top10_tecnologias.png
     - nivel_experiencia.png
@@ -55,7 +57,9 @@ def grafico_barras(
     plt.figure(figsize=(12, 7))
     # hue = mesma variável do eixo x (com legend=False) — o uso de
     # palette sem hue foi descontinuado no seaborn 0.13+.
-    sns.barplot(
+    # Paletas ColorBrewer (a11y): "Set2" para categorias, "Blues" para
+    # séries com ordem — ver docs e o dashboard (mesmo padrão).
+    ax = sns.barplot(
         x=contagem.index,
         y=contagem.values,
         hue=contagem.index,
@@ -63,6 +67,9 @@ def grafico_barras(
         palette=palette,
         order=ordem,
     )
+    # Valor escrito sobre cada barra: o número não depende só da cor.
+    for container in ax.containers:
+        ax.bar_label(container, fmt="%d", padding=3)
     plt.title(titulo)
     plt.xlabel(xlabel)
     plt.ylabel("Número de Vagas")
@@ -131,7 +138,7 @@ def gerar_graficos(resultados: dict) -> None:
         "Top 10 Localizações com Vagas de Desenvolvedor Software",
         "Localização",
         str(config.DATA_DIR / "top10_localizacoes.png"),
-        "viridis",
+        "Set2",
     )
 
     df_tecnologias = pd.DataFrame(
@@ -140,14 +147,16 @@ def gerar_graficos(resultados: dict) -> None:
     )
     if not df_tecnologias.empty:
         plt.figure(figsize=(12, 7))
-        sns.barplot(
+        ax_tech = sns.barplot(
             x="Tecnologia",
             y="Número de Vagas",
             hue="Tecnologia",
             legend=False,
             data=df_tecnologias,
-            palette="magma",
+            palette="Set2",
         )
+        for container in ax_tech.containers:
+            ax_tech.bar_label(container, fmt="%d", padding=3)
         plt.title("Top 10 Tecnologias Mais Procuradas para Desenvolvedor Software")
         plt.xlabel("Tecnologia")
         plt.ylabel("Número de Vagas")
@@ -164,7 +173,7 @@ def gerar_graficos(resultados: dict) -> None:
         "Vagas por Nível de Experiência",
         "Nível de Experiência",
         str(config.DATA_DIR / "nivel_experiencia.png"),
-        "plasma",
+        "Blues",
         rotacao=0,
         ordem=ORDEM_NIVEIS,
     )
@@ -173,10 +182,38 @@ def gerar_graficos(resultados: dict) -> None:
         "Vagas por Modalidade de Trabalho",
         "Modalidade de Trabalho",
         str(config.DATA_DIR / "modalidade_trabalho.png"),
-        "cividis",
+        "Set2",
         rotacao=0,
         ordem=ORDEM_MODALIDADES,
     )
+    _salvar_resumo_texto(resultados)
+
+
+def _salvar_resumo_texto(resultados: dict) -> None:
+    """Salva ``data/resumo_graficos.txt``: a alternativa em texto dos PNGs.
+
+    Um PNG não é lido por leitor de tela — este arquivo reproduz os
+    mesmos números em texto (mesmo padrão do dashboard).
+    """
+    linhas = ["TalentPulse AI — resumo em texto dos gráficos", ""]
+    linhas.append("Top 10 localizações:")
+    for local, total in resultados["localizacao"].head(10).items():
+        linhas.append(f"  - {local}: {int(total)} vagas")
+    linhas.append("")
+    linhas.append("Top 10 tecnologias:")
+    for tech, total in resultados["tecnologias"].most_common(10):
+        linhas.append(f"  - {tech}: {int(total)} vagas")
+    linhas.append("")
+    linhas.append("Vagas por nível de experiência:")
+    for nivel, total in resultados["nivel"].items():
+        linhas.append(f"  - {nivel}: {int(total)} vagas")
+    linhas.append("")
+    linhas.append("Vagas por modalidade de trabalho:")
+    for modalidade, total in resultados["modalidade"].items():
+        linhas.append(f"  - {modalidade}: {int(total)} vagas")
+    caminho = config.DATA_DIR / "resumo_graficos.txt"
+    caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    logger.info("Resumo em texto dos gráficos salvo em '%s'.", caminho)
 
 
 def main(argv: list[str] | None = None) -> int:

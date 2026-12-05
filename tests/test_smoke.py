@@ -1,4 +1,4 @@
-"""Suíte de fumaça do TalentPulse AI — 44 asserções.
+"""Suíte de fumaça do TalentPulse AI — 46 asserções.
 
 Cobre as funções puras e os comportamentos corrigidos na auditoria
 (ver ``AUDIT-FIX-REPORT.md`` §§1–2 e §7), sem coleta ao vivo, sem

@@ -97,6 +97,8 @@ USER_AGENT = os.getenv(
 
 # Colunas do dataset bruto — garantem um arquivo válido mesmo quando
 # nenhuma vaga é encontrada (evita planilha sem cabeçalho).
+# "fonte" registra a origem da vaga (infojobs, arbeitnow, adzuna,
+# aidevjobs) — proveniência dos dados, ver docs/fontes-de-dados.md.
 COLUNAS_BRUTAS = [
     "titulo",
     "empresa",
@@ -104,7 +106,66 @@ COLUNAS_BRUTAS = [
     "link",
     "resumo",
     "data_coleta",
+    "fonte",
 ]
+
+# ---------------------------------------------------------------------------
+# Fontes de dados via API (fontes_api.py) — complemento/substituto da
+# raspagem; o scraper continua como fallback quando as APIs não
+# devolvem nada. Ver docs/fontes-de-dados.md.
+# ---------------------------------------------------------------------------
+# APIs primeiro (True) ou só o scraper (False)?
+USAR_APIS = os.getenv("TALENTPULSE_USAR_APIS", "true").lower() in (
+    "1",
+    "true",
+    "sim",
+    "yes",
+)
+
+# Fontes habilitadas, separadas por vírgula, na ordem de coleta.
+FONTES_API = [
+    fonte.strip()
+    for fonte in os.getenv(
+        "TALENTPULSE_FONTES_API", "arbeitnow,aidevjobs,adzuna"
+    ).split(",")
+    if fonte.strip()
+]
+
+# Timeout (s) por requisição às APIs de empregos.
+API_TIMEOUT = _env_float("TALENTPULSE_API_TIMEOUT", 20.0)
+
+# Páginas por fonte em cada coleta (Arbeitnow: 300 vagas/página;
+# Adzuna e AI Dev Jobs: 50 por página).
+API_MAX_PAGINAS = _env_int("TALENTPULSE_API_MAX_PAGINAS", 1)
+
+# Adzuna: conta gratuita (developer.adzuna.com) — app_id + app_key.
+# Sem as chaves a fonte é pulada com aviso; nunca é erro.
+ADZUNA_APP_ID = os.getenv("TALENTPULSE_ADZUNA_APP_ID", "")
+ADZUNA_APP_KEY = os.getenv("TALENTPULSE_ADZUNA_APP_KEY", "")
+ADZUNA_PAIS = os.getenv("TALENTPULSE_ADZUNA_PAIS", "br")
+ADZUNA_CONSULTA = os.getenv(
+    "TALENTPULSE_ADZUNA_CONSULTA", "desenvolvedor software"
+)
+
+# AI Dev Jobs: busca por palavra-chave (a fonte só tem vagas de IA/ML).
+AIDEVJOBS_CONSULTA = os.getenv("TALENTPULSE_AIDEVJOBS_CONSULTA", "developer")
+
+# ---------------------------------------------------------------------------
+# Privacidade (privacidade.py) — desidentificação + retenção (LGPD).
+# Ver docs/privacidade-lgpd.md.
+# ---------------------------------------------------------------------------
+# Desidentifica resumos (e-mail, telefone, CPF, nomes com Presidio)
+# antes de salvar o dataset processado.
+DESIDENTIFICAR_DADOS = os.getenv("TALENTPULSE_DESIDENTIFICAR_DADOS", "true").lower() in (
+    "1",
+    "true",
+    "sim",
+    "yes",
+)
+
+# Prazo de retenção em dias: bruto (coleta) e processado (dashboard).
+RETENCAO_BRUTO_DIAS = _env_int("TALENTPULSE_RETENCAO_BRUTO_DIAS", 90)
+RETENCAO_PROCESSADO_DIAS = _env_int("TALENTPULSE_RETENCAO_PROCESSADO_DIAS", 365)
 
 # Colunas obrigatórias no dataset bruto para o processamento.
 COLUNAS_OBRIGATORIAS_PROCESSAMENTO = [

@@ -125,6 +125,37 @@ RESUMOS_INVALIDOS = {
     "Resumo não disponível (robots.txt).",
 }
 
+# --- Acessibilidade (a11y) -------------------------------------------------
+# Paletas ColorBrewer (colorbrewer2.org), à prova de daltonismo:
+# "Set2" é qualitativa (categorias sem ordem); "Blues" é sequencial
+# (categorias com ordem, ex.: nível). As antigas "magma"/"viridis"/
+# "rocket"/"cividis" são perceptualmente uniformes, mas não são
+# ColorBrewer — o padrão do projeto passa a ser ColorBrewer.
+PALETA_CATEGORIAS = "Set2"
+PALETA_SEQUENCIAL = "Blues"
+PALETA_HEATMAP = "YlGnBu"  # já era ColorBrewer sequencial
+
+
+def texto_alternativo(contagem, unidade: str = "vagas") -> str:
+    """Alternativa em texto de um gráfico de contagem.
+
+    Leitores de tela não leem gráficos: o texto abaixo de cada gráfico
+    reproduz os mesmos números ("São Paulo — 12 vagas; ...").
+    """
+    if contagem is None or len(contagem) == 0:
+        return ""
+    itens = [f"{rotulo} — {int(valor)} {unidade}" for rotulo, valor in contagem.items() if int(valor) > 0]
+    return "**Em texto:** " + "; ".join(itens) + "."
+
+
+def rotular_barras(ax) -> None:
+    """Escreve o valor sobre cada barra — o número não depende só da cor."""
+    try:
+        for container in ax.containers:
+            ax.bar_label(container, fmt="%d", padding=3)
+    except Exception:
+        pass
+
 
 # --- Carregamento dos Dados (Com cache e tratamento de erro) ---
 # A função em cache é PURA: não chama nenhum comando st.* — exibir erros
@@ -328,15 +359,17 @@ with col_graf1: # Gráfico 1: Vagas por Localização
         # hue = mesma variável do eixo x (com legend=False) — o uso de
         # palette sem hue foi descontinuado no seaborn 0.13+ (mesmo padrão
         # de analise_dados.py).
-        sns.barplot(x=contagem_localizacao.head(10).index, y=contagem_localizacao.head(10).values, hue=contagem_localizacao.head(10).index, legend=False, palette='magma', ax=ax_loc)
+        sns.barplot(x=contagem_localizacao.head(10).index, y=contagem_localizacao.head(10).values, hue=contagem_localizacao.head(10).index, legend=False, palette=PALETA_CATEGORIAS, ax=ax_loc)
         ax_loc.set_title('Top 10 Localizações com Vagas')
         ax_loc.set_xlabel('Localização')
         ax_loc.set_ylabel('Número de Vagas')
         ax_loc.set_xticks(range(len(contagem_localizacao.head(10))))
         ax_loc.set_xticklabels(contagem_localizacao.head(10).index, rotation=45, ha="right")
+        rotular_barras(ax_loc)
         plt.tight_layout()
         st.pyplot(fig_loc)
         plt.close(fig_loc)
+        st.markdown(texto_alternativo(contagem_localizacao.head(10)))
     else:
         st.info("Nenhum dado de localização para exibir com os filtros atuais.")
 
@@ -352,15 +385,17 @@ with col_graf2: # Gráfico 2: Top 10 Tecnologias Mais Procuradas
     if contagem_tecnologias:
         df_tecnologias = pd.DataFrame(contagem_tecnologias.most_common(10), columns=['Tecnologia', 'Número de Vagas'])
         fig_tech, ax_tech = plt.subplots(figsize=(12, 7))
-        sns.barplot(x='Tecnologia', y='Número de Vagas', data=df_tecnologias, hue='Tecnologia', legend=False, palette='viridis', ax=ax_tech)
+        sns.barplot(x='Tecnologia', y='Número de Vagas', data=df_tecnologias, hue='Tecnologia', legend=False, palette=PALETA_CATEGORIAS, ax=ax_tech)
         ax_tech.set_title('Top 10 Tecnologias Filtradas')
         ax_tech.set_xlabel('Tecnologia')
         ax_tech.set_ylabel('Número de Vagas')
         ax_tech.set_xticks(range(len(df_tecnologias)))
         ax_tech.set_xticklabels(df_tecnologias["Tecnologia"], rotation=45, ha="right")
+        rotular_barras(ax_tech)
         plt.tight_layout()
         st.pyplot(fig_tech)
         plt.close(fig_tech)
+        st.markdown(texto_alternativo(pd.Series(dict(contagem_tecnologias.most_common(10)))))
     else:
         st.info("Nenhum dado de tecnologia para exibir com os filtros atuais.")
 
@@ -380,7 +415,7 @@ with col_graf3: # Gráfico 3: Níveis de Experiência
             'Percentual': (contagem_nivel.values / total_niveis) * 100
         })
         
-        sns.barplot(x='Nível', y='Número de Vagas', data=df_nivel_percent, hue='Nível', legend=False, palette='rocket', order=ordem_niveis, ax=ax_nivel)
+        sns.barplot(x='Nível', y='Número de Vagas', data=df_nivel_percent, hue='Nível', legend=False, palette=PALETA_SEQUENCIAL, order=ordem_niveis, ax=ax_nivel)
         
         for p in ax_nivel.patches:
             height = p.get_height()
@@ -398,6 +433,7 @@ with col_graf3: # Gráfico 3: Níveis de Experiência
         plt.tight_layout()
         st.pyplot(fig_nivel)
         plt.close(fig_nivel)
+        st.markdown(texto_alternativo(contagem_nivel))
     else:
         st.info("Nenhum dado de nível de experiência para exibir com os filtros atuais.")
 
@@ -418,7 +454,7 @@ with col_graf4: # Gráfico 4: Modalidades de Trabalho
         valid_labels = [label for i, label in enumerate(labels) if sizes[i] > 0]
 
         if valid_sizes.size > 0:
-            colors = sns.color_palette('viridis', len(valid_labels)) 
+            colors = sns.color_palette(PALETA_CATEGORIAS, len(valid_labels)) 
             wedges, texts, autotexts = ax_modalidade.pie(valid_sizes, labels=valid_labels, autopct='%1.1f%%', startangle=90, colors=colors,
                                                          pctdistance=0.85, wedgeprops=dict(width=0.4))
             
@@ -432,6 +468,7 @@ with col_graf4: # Gráfico 4: Modalidades de Trabalho
             plt.tight_layout()
             st.pyplot(fig_modalidade)
             plt.close(fig_modalidade)
+            st.markdown(texto_alternativo(contagem_modalidade))
         else:
             st.info("Nenhum dado de modalidade para exibir com os filtros atuais.")
     else:
@@ -448,7 +485,7 @@ with col_graf5:
 
     if texto_tecnologias.strip():
         try:
-            wordcloud = WordCloud(width=800, height=400, background_color='#0d1117', colormap='cividis', # ### MELHORIA: Nova colormap para WC
+            wordcloud = WordCloud(width=800, height=400, background_color='#0d1117', colormap=PALETA_CATEGORIAS, # Paleta ColorBrewer (a11y)
                                   max_words=100, contour_color='#00aaff',
                                   collocations=False
                                   ).generate(texto_tecnologias)
@@ -460,6 +497,8 @@ with col_graf5:
             plt.tight_layout()
             st.pyplot(fig_wc)
             plt.close(fig_wc)
+            # A nuvem não tem números: a alternativa em texto é a contagem.
+            st.markdown(texto_alternativo(pd.Series(dict(contagem_tecnologias.most_common(10)))))
         except Exception as e:
             st.error(f"Erro ao gerar a Nuvem de Palavras: {e}")
             st.info("Pode ser necessário instalar a biblioteca 'wordcloud': `pip install wordcloud`")
@@ -500,7 +539,7 @@ with col_graf6:
                                     title='Vagas Coletadas por Dia (Filtradas)',
                                     labels={'Data da Coleta': 'Data', 'Número de Vagas': 'Total de Vagas'},
                                     template='plotly_dark', # Tema escuro
-                                    color_discrete_sequence=px.colors.qualitative.Plotly # Paleta de cores Plotly
+                                    color_discrete_sequence=px.colors.qualitative.Set2 # Paleta ColorBrewer (a11y)
                                    )
             fig_tendencia.update_traces(mode='lines+markers', marker_size=8, line=dict(width=3)) # Linhas mais grossas, marcadores
             fig_tendencia.update_layout(
@@ -516,6 +555,12 @@ with col_graf6:
             )
             
             st.plotly_chart(fig_tendencia, use_container_width=True)
+            st.markdown(texto_alternativo(
+                pd.Series(
+                    df_tendencia_completo["Número de Vagas"].tolist(),
+                    index=df_tendencia_completo["Data da Coleta"].astype(str),
+                )
+            ))
         else:
             st.info("Dados insuficientes para gerar o gráfico de tendência. É necessário ter mais de uma data de coleta para criar uma tendência.")
     else:
@@ -567,7 +612,7 @@ with st.expander("Clique para ver o Heatmap de Tecnologias por Localização", e
             if not heatmap_data.empty:
                 # Plotar o heatmap
                 fig_heatmap, ax_heatmap = plt.subplots(figsize=(14, 8))
-                sns.heatmap(heatmap_data, annot=True, fmt="d", cmap="YlGnBu", linewidths=.5, linecolor="#30363d", ax=ax_heatmap) # ### MELHORIA: Cores e bordas do heatmap
+                sns.heatmap(heatmap_data, annot=True, fmt="d", cmap=PALETA_HEATMAP, linewidths=.5, linecolor="#30363d", ax=ax_heatmap) # Paleta ColorBrewer (a11y); os valores também estão escritos nas células (annot=True)
                 ax_heatmap.set_title('Frequência de Tecnologias por Localização')
                 ax_heatmap.set_xlabel('Localização')
                 ax_heatmap.set_ylabel('Tecnologia')
@@ -575,6 +620,12 @@ with st.expander("Clique para ver o Heatmap de Tecnologias por Localização", e
                 plt.tight_layout()
                 st.pyplot(fig_heatmap)
                 plt.close(fig_heatmap)
+                # Alternativa em texto: as 5 células com mais vagas.
+                top_celulas = heatmap_data.stack().sort_values(ascending=False).head(5)
+                st.markdown("**Em texto (maiores valores):** " + "; ".join(
+                    f"{tech} em {loc} — {int(valor)} vagas"
+                    for (tech, loc), valor in top_celulas.items() if int(valor) > 0
+                ) + ".")
             else:
                 st.info("Nenhum dado para gerar o heatmap de tecnologias por localização com os filtros atuais.")
         else:

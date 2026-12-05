@@ -1,11 +1,13 @@
 """Coleta de vagas de Desenvolvedor Software no Infojobs.
 
-Fluxo:
-    1. Verifica o robots.txt do site e só acessa URLs permitidas.
-    2. Abre a página de resultados com Selenium (headless por padrão).
-    3. Extrai os cards de vagas (título, empresa, localização, link).
-    4. Visita a página de detalhes de cada vaga para extrair o resumo.
-    5. Salva tudo em ``data/vagas_infojobs_brutas.xlsx``.
+Fluxo (desde P1, as APIs de empregos vêm primeiro — ver fontes_api.py):
+    1. Tenta as APIs de empregos (Arbeitnow, AI Dev Jobs, Adzuna).
+    2. Se nenhuma devolver vagas, usa o scraper abaixo (fallback).
+    3. Verifica o robots.txt do site e só acessa URLs permitidas.
+    4. Abre a página de resultados com Selenium (headless por padrão).
+    5. Extrai os cards de vagas (título, empresa, localização, link).
+    6. Visita a página de detalhes de cada vaga para extrair o resumo.
+    7. Salva tudo em ``data/vagas_infojobs_brutas.xlsx``.
 
 Scraping educado: respeita robots.txt, usa User-Agent identificado,
 pausas aleatórias entre requisições e limite configurável de páginas
@@ -304,6 +306,7 @@ def coletar() -> list[dict]:
                     )
                 dados["resumo"] = resumo
                 dados["data_coleta"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                dados["fonte"] = "infojobs"
                 dados_vagas.append(dados)
                 time.sleep(random.uniform(0.2, 0.8))
 
@@ -325,10 +328,29 @@ def coletar() -> list[dict]:
 
 def main() -> int:
     logger.info(
-        "Iniciando coleta de dados de: %s usando Selenium...", config.INFOJOBS_URL_BASE
+        "Iniciando coleta de dados (APIs primeiro; scraper Selenium como fallback)..."
     )
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    dados_vagas = coletar()
+
+    # APIs primeiro: dados estruturados, sem navegador (ver fontes_api.py
+    # e docs/fontes-de-dados.md). O scraper abaixo é o fallback — só roda
+    # quando as APIs não devolvem nenhuma vaga.
+    dados_vagas: list[dict] = []
+    if config.USAR_APIS:
+        try:
+            from fontes_api import coletar_vagas_api
+
+            dados_vagas = coletar_vagas_api()
+        except Exception as exc:  # noqa: BLE001 - falha das APIs nunca impede o fallback
+            logger.warning("Coleta via APIs falhou (%s); usando o scraper.", exc)
+    if not dados_vagas:
+        logger.info("APIs sem vagas; coletando do Infojobs (fallback/scraper).")
+        dados_vagas = coletar()
+    else:
+        logger.info(
+            "Coleta via APIs devolveu %d vagas; scraper não executado.",
+            len(dados_vagas),
+        )
 
     # Sempre salva com as colunas definidas, mesmo sem nenhuma vaga —
     # assim o processamento recebe um arquivo válido e explica o problema.
