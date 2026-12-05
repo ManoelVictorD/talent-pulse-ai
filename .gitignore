@@ -9,6 +9,11 @@ __pycache__/
 *.pyd
 *.pyo
 
+# Ignorar variáveis de ambiente / segredos locais (NUNCA versionar .env)
+.env
+.env.*
+!.env.example
+
 # Ignorar arquivos gerados automaticamente
 *.log
 *.temp
@@ -22,9 +27,8 @@ __pycache__/
 # e sim execute o fluxo do zero, comprovando sua capacidade de coleta.
 data/
 
-# Ignorar arquivos específicos do Streamlit que podem ser gerados localmente
+# Ignorar arquivos de configuração local do Streamlit
 .streamlit/
-*.toml # Se você tiver um config.toml e não quiser que ele seja versionado
 
 # Ignorar arquivos de IDEs populares (Ex: VS Code)
 .vscode/

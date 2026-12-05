@@ -1,7 +1,6 @@
 import streamlit as st
 import pandas as pd
 import os
-import re
 from collections import Counter
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -9,6 +8,8 @@ import numpy as np
 from datetime import datetime
 import plotly.express as px # ### NOVO: Importa Plotly Express para gráficos interativos
 from wordcloud import WordCloud # Para a nuvem de palavras
+
+import config
 
 # --- Configurações da Página do Streamlit (Tema Escuro, Ícones, Layout Wide) ---
 st.set_page_config(
@@ -18,21 +19,28 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# ### MELHORIA: Estilo CSS Global para um Tema Escuro mais coeso e moderno
-# Isso garante que Streamlit components (como botões, seletores) também se adequem ao tema.
+# ### MELHORIA: Estilo CSS Global para um Tema Escuro mais coeso e moderno.
+# Usa apenas seletores estáveis: data-testid do Streamlit e seletores de
+# elemento (h1-h6, p). As antigas classes .st-emotion-cache-* são hashes
+# internos que mudam a cada versão do Streamlit e quebravam o tema em
+# silêncio; as classes públicas .stButton/.stSelectbox/.stMultiSelect/
+# .stSlider/.stAlert/.stApp também foram migradas para data-testid
+# (revisão 2026-12-05), pois não são garantidas como estáveis.
 st.markdown("""
 <style>
     /* Estilo geral para o tema escuro */
-    .stApp {
+    [data-testid="stAppViewContainer"] {
         background-color: #0d1117; /* Fundo escuro quase preto */
         color: #e6edf3; /* Cor do texto claro */
     }
-    /* Estilo para sidebar e seus elementos */
-    .st-emotion-cache-1ldf5r0 { /* Seletor para a sidebar principal */
+    /* Sidebar e seus elementos (seletor estável) */
+    section[data-testid="stSidebar"] {
         background-color: #161b22; /* Um tom um pouco mais claro para a sidebar */
         color: #e6edf3;
     }
-    .st-emotion-cache-vk337f { /* Títulos da sidebar */
+    section[data-testid="stSidebar"] h1,
+    section[data-testid="stSidebar"] h2,
+    section[data-testid="stSidebar"] h3 {
         color: #8c8c8c; /* Um cinza mais suave para títulos de seção */
     }
     /* Métrica do Streamlit (valores numéricos grandes) */
@@ -49,26 +57,26 @@ st.markdown("""
         color: #00aaff; /* Azul para o delta, se houver */
     }
     /* Botões e seletores - um pouco mais de contraste */
-    .stButton>button {
+    [data-testid="stButton"]>button {
         background-color: #21262d;
         color: #e6edf3;
         border: 1px solid #30363d;
     }
-    .stSelectbox>div>div {
+    [data-testid="stSelectbox"]>div>div {
         background-color: #21262d;
         color: #e6edf3;
         border: 1px solid #30363d;
     }
-    .stMultiSelect>div>div {
+    [data-testid="stMultiSelect"]>div>div {
         background-color: #21262d;
         color: #e6edf3;
         border: 1px solid #30363d;
     }
-    .stSlider>div>div>div {
+    [data-testid="stSlider"]>div>div>div {
         background-color: #21262d;
     }
     /* Container com borda */
-    .st-emotion-cache-1a32fjp { /* Seletor para o container com borda */
+    [data-testid="stVerticalBlockBorderWrapper"] {
         border: 1px solid #30363d; /* Borda mais fina e discreta */
         border-radius: 8px; /* Cantos arredondados */
         padding: 1rem; /* Espaçamento interno */
@@ -81,7 +89,7 @@ st.markdown("""
     p {
         color: #e6edf3; /* Cor padrão para parágrafos */
     }
-    .stAlert { /* Mensagens de alerta, info, erro */
+    [data-testid="stAlert"] { /* Mensagens de alerta, info, erro */
         background-color: #161b22;
         border: 1px solid #30363d;
         color: #e6edf3;
@@ -94,42 +102,95 @@ st.markdown("""
 st.title("TalentPulse AI: Dashboard de Vagas de Desenvolvedor Software 🚀")
 st.markdown("Uma análise inteligente e **dinâmica** das vagas de emprego no Infojobs, com foco nas tendências de mercado.")
 
-# --- Definir o caminho do arquivo processado no escopo global ---
-arquivo_processado = "data/vagas_infojobs_processadas.xlsx" 
+# --- Definir o caminho do arquivo processado (relativo ao projeto,
+# não ao diretório de onde o Streamlit foi iniciado) ---
+arquivo_processado = str(config.ARQUIVO_PROCESSADO)
+
+COLUNAS_OBRIGATORIAS = [
+    "titulo",
+    "empresa",
+    "localizacao",
+    "link",
+    "resumo",
+    "tecnologias_encontradas",
+    "nivel_experiencia",
+    "modalidade_trabalho",
+]
+# Resumos que NÃO contam como "resumo completo" nas métricas.
+RESUMOS_INVALIDOS = {
+    "",
+    "N/A",
+    "Resumo não encontrado.",
+    "Erro ao carregar resumo.",
+    "Resumo não disponível (robots.txt).",
+}
+
 
 # --- Carregamento dos Dados (Com cache e tratamento de erro) ---
+# A função em cache é PURA: não chama nenhum comando st.* — exibir erros
+# dentro de função com cache quebra a execução do Streamlit. Os erros são
+# levantados como exceção e tratados no fluxo principal, abaixo.
 @st.cache_data(ttl=3600) # Cache por 1 hora (3600 segundos).
 def carregar_dados():
-    with st.spinner("Carregando e preparando os dados... Aguarde o TalentPulse AI..."): # ### MELHORIA: Spinner de carregamento
-        if not os.path.exists(arquivo_processado):
-            st.error(f"ERRO: O arquivo de dados processados '{arquivo_processado}' não foi encontrado.")
-            st.info("Por favor, execute '.\executar_fluxo.bat' primeiro para gerar os dados mais recentes.")
-            st.stop()
-        try:
-            df = pd.read_excel(arquivo_processado)
-            
-            # ### NOVO/MELHORIA: Garantir que 'data_coleta' seja datetime
-            if 'data_coleta' in df.columns:
-                df['data_coleta'] = pd.to_datetime(df['data_coleta'], errors='coerce') # 'coerce' para lidar com erros e tornar NaT
-                df = df.dropna(subset=['data_coleta']) # Remover linhas com data inválida se houver
-            else:
-                st.warning("Coluna 'data_coleta' não encontrada. Alguns gráficos de tendência podem não ser exibidos.")
-                df['data_coleta'] = pd.NaT # Adiciona uma coluna vazia para evitar erros
-            
-            # ### MELHORIA: Tratar 'tecnologias_encontradas' para lista
-            df['tecnologias_encontradas_list'] = df['tecnologias_encontradas'].apply(
-                lambda x: [tech.strip() for tech in str(x).split(',') if tech.strip() != 'Nenhuma tecnologia chave encontrada'] if isinstance(x, str) else []
-            )
-            
-            return df
-        except Exception as e:
-            st.error(f"ERRO ao carregar o arquivo Excel '{arquivo_processado}': {e}")
-            st.stop()
-    
-df_vagas_original = carregar_dados()
+    if not os.path.exists(arquivo_processado):
+        raise FileNotFoundError(
+            f"Arquivo de dados processados '{arquivo_processado}' não encontrado."
+        )
+    try:
+        df = pd.read_excel(arquivo_processado)
+    except Exception as e:
+        raise ValueError(f"Erro ao ler o arquivo Excel '{arquivo_processado}': {e}") from e
+
+    ausentes = [c for c in COLUNAS_OBRIGATORIAS if c not in df.columns]
+    if ausentes:
+        raise ValueError(
+            f"Colunas ausentes nos dados processados: {ausentes}. "
+            "Execute 'processamento_dados.py' novamente."
+        )
+
+    # 'data_coleta' é opcional: sem ela, só o gráfico de tendência é omitido.
+    if "data_coleta" in df.columns:
+        df["data_coleta"] = pd.to_datetime(df["data_coleta"], errors="coerce")
+    else:
+        df["data_coleta"] = pd.NaT
+
+    # As linhas SEM data válida são mantidas: a data só alimenta o gráfico
+    # de tendência; descartar a vaga inteira por isso seria perda de dados.
+    df["tecnologias_encontradas_list"] = df["tecnologias_encontradas"].apply(
+        lambda x: [
+            tech.strip()
+            for tech in str(x).split(",")
+            if tech.strip() and tech.strip() != "Nenhuma tecnologia chave encontrada"
+        ]
+        if isinstance(x, str)
+        else []
+    )
+    return df
+
+
+try:
+    with st.spinner("Carregando e preparando os dados... Aguarde o TalentPulse AI..."):
+        df_vagas_original = carregar_dados()
+except FileNotFoundError as e:
+    st.error(f"ERRO: {e}")
+    st.info("Por favor, execute 'executar_fluxo.bat' (Windows) ou "
+            "'./executar_fluxo.sh' (macOS/Linux) primeiro para gerar os dados.")
+    st.stop()
+except ValueError as e:
+    st.error(f"ERRO: {e}")
+    st.stop()
+
 df_vagas = df_vagas_original.copy()
 
-if df_vagas is None or df_vagas.empty: # ### MELHORIA: Verifica se o DF está vazio após o carregamento
+if not pd.api.types.is_datetime64_any_dtype(
+    df_vagas_original["data_coleta"]
+) or not df_vagas_original["data_coleta"].notna().any():
+    st.warning(
+        "Nenhuma data de coleta válida nos dados. "
+        "O gráfico de tendência não será exibido."
+    )
+
+if df_vagas is None or df_vagas.empty:
     st.warning("Nenhum dado de vaga disponível para análise. O arquivo de dados pode estar vazio.")
     st.stop()
 
@@ -158,8 +219,11 @@ for m in modalidades_unicas:
 selected_modalidade = st.sidebar.selectbox("Selecione a Modalidade de Trabalho:", modalidades_ordenadas)
 
 # Filtro 3: Localização (Top N com opção de Todos)
-# ### MELHORIA: Excluir 'Não Especificado' da contagem top N para seleção, mas manter para o gráfico se for o caso
-localizacoes_validas = df_vagas[df_vagas['localizacao'] != 'Não Especificado']['localizacao'].value_counts().reset_index()
+# Exclui localizações ausentes ('N/A', 'N/A - Distância relativa') da lista
+# de seleção — elas continuam nos gráficos e na tabela.
+localizacoes_validas = df_vagas[
+    ~df_vagas["localizacao"].fillna("").astype(str).str.startswith("N/A")
+]["localizacao"].value_counts().reset_index()
 localizacoes_validas.columns = ['localizacao', 'count']
 top_n_localizacoes = localizacoes_validas['localizacao'].tolist()
 
@@ -208,11 +272,21 @@ with st.container(border=True):
     
     display_metric(col1, "Total de Vagas Filtradas ⚡", len(df_filtrado), delta=delta_vagas, delta_color="inverse" if delta_vagas < 0 else "normal") 
     
-    # Previne divisão por zero
-    media_tecnologias = np.mean([len(t) for t in df_filtrado['tecnologias_encontradas_list'] if t]) if len(df_filtrado) > 0 else 0
+    # Média de tecnologias por vaga — guarda contra listas vazias
+    # (np.mean([]) devolve nan com RuntimeWarning).
+    contagens_tech = [len(t) for t in df_filtrado["tecnologias_encontradas_list"]]
+    media_tecnologias = float(np.mean(contagens_tech)) if contagens_tech else 0.0
     display_metric(col2, "Média de Tecnologias por Vaga 💡", f"{media_tecnologias:.1f}")
 
-    vagas_com_resumo_filtradas = df_filtrado[df_filtrado['resumo'] != 'Resumo não encontrado.']
+    # Resumo válido = texto presente e fora da lista de marcadores de falha.
+    resumo_valido = (
+        df_filtrado["resumo"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+        .apply(lambda texto: texto not in RESUMOS_INVALIDOS)
+    )
+    vagas_com_resumo_filtradas = df_filtrado[resumo_valido]
     # Previne divisão por zero
     percentual_resumo = (len(vagas_com_resumo_filtradas) / len(df_filtrado)) * 100 if len(df_filtrado) > 0 else 0
     display_metric(col3, "Vagas com Resumo Completo 📄", f"{len(vagas_com_resumo_filtradas)} ({percentual_resumo:.1f}%)")
@@ -251,11 +325,15 @@ with col_graf1: # Gráfico 1: Vagas por Localização
     contagem_localizacao = df_filtrado['localizacao'].value_counts()
     if not contagem_localizacao.empty:
         fig_loc, ax_loc = plt.subplots(figsize=(10, 6))
-        sns.barplot(x=contagem_localizacao.head(10).index, y=contagem_localizacao.head(10).values, palette='magma', ax=ax_loc)
+        # hue = mesma variável do eixo x (com legend=False) — o uso de
+        # palette sem hue foi descontinuado no seaborn 0.13+ (mesmo padrão
+        # de analise_dados.py).
+        sns.barplot(x=contagem_localizacao.head(10).index, y=contagem_localizacao.head(10).values, hue=contagem_localizacao.head(10).index, legend=False, palette='magma', ax=ax_loc)
         ax_loc.set_title('Top 10 Localizações com Vagas')
         ax_loc.set_xlabel('Localização')
         ax_loc.set_ylabel('Número de Vagas')
-        ax_loc.set_xticklabels(contagem_localizacao.head(10).index, rotation=45, ha='right')
+        ax_loc.set_xticks(range(len(contagem_localizacao.head(10))))
+        ax_loc.set_xticklabels(contagem_localizacao.head(10).index, rotation=45, ha="right")
         plt.tight_layout()
         st.pyplot(fig_loc)
         plt.close(fig_loc)
@@ -274,11 +352,12 @@ with col_graf2: # Gráfico 2: Top 10 Tecnologias Mais Procuradas
     if contagem_tecnologias:
         df_tecnologias = pd.DataFrame(contagem_tecnologias.most_common(10), columns=['Tecnologia', 'Número de Vagas'])
         fig_tech, ax_tech = plt.subplots(figsize=(12, 7))
-        sns.barplot(x='Tecnologia', y='Número de Vagas', data=df_tecnologias, palette='viridis', ax=ax_tech)
+        sns.barplot(x='Tecnologia', y='Número de Vagas', data=df_tecnologias, hue='Tecnologia', legend=False, palette='viridis', ax=ax_tech)
         ax_tech.set_title('Top 10 Tecnologias Filtradas')
         ax_tech.set_xlabel('Tecnologia')
         ax_tech.set_ylabel('Número de Vagas')
-        ax_tech.set_xticklabels(df_tecnologias['Tecnologia'], rotation=45, ha='right')
+        ax_tech.set_xticks(range(len(df_tecnologias)))
+        ax_tech.set_xticklabels(df_tecnologias["Tecnologia"], rotation=45, ha="right")
         plt.tight_layout()
         st.pyplot(fig_tech)
         plt.close(fig_tech)
@@ -301,7 +380,7 @@ with col_graf3: # Gráfico 3: Níveis de Experiência
             'Percentual': (contagem_nivel.values / total_niveis) * 100
         })
         
-        sns.barplot(x='Nível', y='Número de Vagas', data=df_nivel_percent, palette='rocket', order=ordem_niveis, ax=ax_nivel)
+        sns.barplot(x='Nível', y='Número de Vagas', data=df_nivel_percent, hue='Nível', legend=False, palette='rocket', order=ordem_niveis, ax=ax_nivel)
         
         for p in ax_nivel.patches:
             height = p.get_height()
@@ -392,9 +471,16 @@ with col_graf5:
 with col_graf6:
     st.markdown("##### ⏳ Tendência de Vagas ao Longo do Tempo")
     # Apenas tenta gerar se a coluna data_coleta existir e tiver dados válidos
-    if 'data_coleta' in df_filtrado.columns and not df_filtrado['data_coleta'].empty:
+    # O acessor .dt só funciona em coluna datetime — sem datas válidas
+    # (coluna ausente ou só NaT) o gráfico é omitido em vez de quebrar.
+    tem_datas = (
+        "data_coleta" in df_filtrado.columns
+        and pd.api.types.is_datetime64_any_dtype(df_filtrado["data_coleta"])
+        and df_filtrado["data_coleta"].notna().any()
+    )
+    if tem_datas:
         # Agrupar por data e contar as vagas
-        df_tendencia = df_filtrado.groupby(df_filtrado['data_coleta'].dt.date).size().reset_index(name='contagem_vagas')
+        df_tendencia = df_filtrado.groupby(df_filtrado["data_coleta"].dt.date).size().reset_index(name="contagem_vagas")
         df_tendencia.columns = ['Data da Coleta', 'Número de Vagas']
         
         # Preencher lacunas de datas para um gráfico de linha contínuo (opcional, mas bom para visualização)
@@ -445,7 +531,11 @@ with st.expander("Clique para ver o Heatmap de Tecnologias por Localização", e
     st.markdown("##### 🗺️ Frequência de Tecnologias por Localização (Top 10)")
     
     # Apenas processa se houver dados e tecnologias
-    if not df_filtrado.empty and 'tecnologias_encontradas_list' in df_filtrado.columns and not df_filtrado['tecnologias_encontradas_list'].apply(lambda x: len(x) > 0).sum() == 0:
+    if (
+        not df_filtrado.empty
+        and "tecnologias_encontradas_list" in df_filtrado.columns
+        and df_filtrado["tecnologias_encontradas_list"].apply(len).sum() > 0
+    ):
         
         # Preparar dados para o heatmap
         # Primeiro, obter as top N tecnologias
@@ -456,7 +546,12 @@ with st.expander("Clique para ver o Heatmap de Tecnologias por Localização", e
         top_tecnologias = [tech for tech, _ in contagem_tecnologias_heatmap.most_common(10)] # Top 10 tecnologias
 
         # Primeiro, obter as top N localizações (excluindo "Não Especificado" se desejar)
-        localizacoes_heatmap = df_filtrado[df_filtrado['localizacao'] != 'Não Especificado']['localizacao'].value_counts().head(10).index.tolist()
+        localizacoes_heatmap = df_filtrado[
+            ~df_filtrado["localizacao"]
+            .fillna("")
+            .astype(str)
+            .str.startswith("N/A")
+        ]["localizacao"].value_counts().head(10).index.tolist()
         
         if top_tecnologias and localizacoes_heatmap:
             # Criar uma matriz de frequência de tecnologias por localização
@@ -493,7 +588,15 @@ st.markdown("---")
 # --- Tabela de Vagas (Agora REATIVA e com Paginação/Limite) ---
 st.subheader("📚 Detalhes das Vagas Filtradas")
 
-num_linhas_para_exibir = st.slider("Número de Vagas para Exibir na Tabela:", 10, min(200, len(df_filtrado)), 50)
+# O slider quebra se o filtro deixar menos de 10 vagas (mínimo > máximo):
+# os limites são calculados a partir do tamanho real do DataFrame filtrado.
+limite_max_tabela = max(1, min(200, len(df_filtrado)))
+num_linhas_para_exibir = st.slider(
+    "Número de Vagas para Exibir na Tabela:",
+    1,
+    limite_max_tabela,
+    min(50, limite_max_tabela),
+)
 
 # ### MELHORIA: Colunas selecionadas para uma tabela mais limpa e útil
 st.dataframe(df_filtrado[[
@@ -521,7 +624,7 @@ col_footer1, col_footer2 = st.columns([3, 1])
 with col_footer1:
     timestamp_modificacao = os.path.getmtime(arquivo_processado)
     data_modificacao = datetime.fromtimestamp(timestamp_modificacao).strftime('%d/%m/%Y %H:%M:%S')
-    st.info(f"**Última atualização dos dados:** {data_modificacao} (Após rodar `executar_fluxo.bat`)")
+    st.info(f"**Última atualização dos dados:** {data_modificacao} (após rodar `executar_fluxo.bat` ou `./executar_fluxo.sh`)")
 with col_footer2:
-    st.markdown("[Conheça mais sobre o TalentPulse AI](https://github.com/seu-usuario/TalentPulseAI)") # ### NOVO: Link para o seu GitHub/projeto
+    st.markdown("[Conheça mais sobre o TalentPulse AI](https://github.com/ManoelVictorD/talent-pulse-ai)")
     st.markdown("Desenvolvido com ❤️ e Python")

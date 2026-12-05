@@ -2,13 +2,13 @@
 
 ## Visão Geral do Projeto
 
-O **TalentPulse AI** é um projeto de análise de dados que automatiza a coleta, processamento e visualização de vagas de emprego para desenvolvedores de software no Infojobs. Desenvolvido com **Python**, ele fornece insights valiosos sobre as tendências do mercado de trabalho, tecnologias mais demandadas, níveis de experiência e modalidades de contratação.
+O **TalentPulse AI** é um projeto de análise de dados que automatiza a coleta, o processamento e a visualização de vagas de emprego para desenvolvedores de software no Infojobs. Desenvolvido com **Python**, ele fornece insights valiosos sobre as tendências do mercado de trabalho, tecnologias mais demandadas, níveis de experiência e modalidades de contratação.
 
-Este dashboard interativo, construído com Streamlit, permite que recrutadores, desenvolvedores e entusiastas de dados explorem o cenário atual de vagas de forma dinâmica e intuitiva.
+O dashboard interativo, construído com Streamlit, permite que recrutadores, desenvolvedores e entusiastas de dados explorem o cenário atual de vagas de forma dinâmica e intuitiva.
 
 ## ✨ Funcionalidades Principais
 
-* **Coleta Automatizada de Dados:** Realiza web scraping no Infojobs para coletar informações detalhadas de vagas.
+* **Coleta Automatizada de Dados:** Realiza web scraping no Infojobs para coletar informações detalhadas de vagas, com paginação (até 3 páginas por padrão), respeito ao `robots.txt`, User-Agent identificado e pausas aleatórias entre requisições.
 * **Processamento Inteligente:** Extrai e padroniza dados essenciais como nível de experiência, modalidade de trabalho, tecnologias-chave e localização.
 * **Dashboard Interativo (Streamlit):**
     * **Métricas Dinâmicas:** Resumo de vagas filtradas, média de tecnologias por vaga, etc.
@@ -17,23 +17,51 @@ Este dashboard interativo, construído com Streamlit, permite que recrutadores, 
         * Top 10 Tecnologias Mais Procuradas
         * Vagas por Nível de Experiência (com porcentagens)
         * Vagas por Modalidade de Trabalho (gráfico de pizza/donut)
-        * **Nuvem de Palavras:** Visualização impactante das tecnologias mais frequentes.
+        * **Nuvem de Palavras:** Visualização das tecnologias mais frequentes.
         * **Tendência de Vagas:** Gráfico de linha interativo (Plotly) mostrando a evolução do número de vagas por data.
         * **Heatmap de Tecnologias por Localização:** Identifica correlações entre tecnologias e regiões de demanda.
     * **Filtros Robustos:** Permite filtrar dados por nível de experiência, modalidade, localização e múltiplas tecnologias.
-* **Boas Práticas de Desenvolvimento:** Utiliza ambientes virtuais, gerenciamento de dependências (`requirements.txt`) e versionamento de código (`Git`).
+* **Boas Práticas de Desenvolvimento:** Configuração centralizada (`config.py`), variáveis de ambiente (`.env`), logging estruturado, gerenciamento de dependências (`requirements.txt`, só dependências diretas) e versionamento de código (`Git`).
+
+## 🏗️ Arquitetura e Fluxo de Dados
+
+```
+Infojobs ──▶ coleta_dados.py ──▶ data/vagas_infojobs_brutas.xlsx
+                    │                      │
+                    │              processamento_dados.py
+                    │                      │
+                    │                      ▼
+                    │         data/vagas_infojobs_processadas.xlsx
+                    │               ┌────────┴────────┐
+                    │               ▼                 ▼
+                    │        analise_dados.py   dashboard_app.py
+                    │         (PNGs em data/)    (Streamlit)
+                    ▼
+              executar_fluxo.bat (Windows)
+              executar_fluxo.sh  (macOS/Linux)
+```
+
+| Arquivo | Papel |
+|---|---|
+| `config.py` | Caminhos, URL de coleta, limites e delays — sobrescritos por variáveis de ambiente ou `.env`. |
+| `coleta_dados.py` | Selenium + BeautifulSoup: coleta os cards, visita as páginas de detalhes e salva o Excel bruto. |
+| `processamento_dados.py` | Remove duplicatas, normaliza textos, extrai tecnologias, nível e modalidade. |
+| `analise_dados.py` | Contagens e 4 gráficos PNG em `data/` (`--show` exibe na tela). |
+| `dashboard_app.py` | Dashboard Streamlit com filtros, métricas, gráficos e tabela de vagas. |
+| `executar_fluxo.bat` / `executar_fluxo.sh` | Roda coleta → processamento → análise em sequência, parando no primeiro erro. |
 
 ## 🛠️ Tecnologias e Ferramentas Utilizadas
 
 * **Python:** Linguagem de programação principal.
 * **Selenium:** Para automação de navegador e web scraping.
-* **BeautifulSoup4:** Para parsing de HTML.
+* **BeautifulSoup 4:** Para parsing de HTML.
 * **Pandas:** Para manipulação e análise de dados.
-* **Streamlit:** Para construção do dashboard interativo e web.
-* **Plotly Express:** Para gráficos interativos e visualização de tendências.
+* **Streamlit:** Para construção do dashboard interativo.
+* **Plotly:** Para gráficos interativos e visualização de tendências.
 * **Matplotlib & Seaborn:** Para visualizações estáticas complementares.
 * **WordCloud:** Para a geração da nuvem de palavras.
-* **Webdriver-Manager:** Para gerenciamento automático do ChromeDriver.
+* **Webdriver Manager:** Para gerenciamento automático do ChromeDriver.
+* **Python Dotenv:** Para configuração por variáveis de ambiente (`.env`).
 * **Git & GitHub:** Para controle de versão e hospedagem do projeto.
 * **Ambiente Virtual (`venv`):** Para isolamento de dependências.
 
@@ -43,10 +71,9 @@ Siga estas instruções para configurar e executar o TalentPulse AI em sua máqu
 
 1.  **Clone o Repositório:**
     ```bash
-    git clone [https://github.com/](https://github.com/)[Seu-Usuario]/TalentPulse-AI.git
-    cd TalentPulse-AI
+    git clone https://github.com/ManoelVictorD/talent-pulse-ai.git
+    cd talent-pulse-ai
     ```
-    *(Ajuste o nome do repositório se você usou um diferente, ex: `TalentPulseAI`)*
 
 2.  **Crie e Ative o Ambiente Virtual:**
     ```bash
@@ -62,15 +89,24 @@ Siga estas instruções para configurar e executar o TalentPulse AI em sua máqu
     pip install -r requirements.txt
     ```
 
-4.  **Execute o Fluxo de Coleta e Processamento de Dados:**
-    Este script irá coletar as vagas do Infojobs e processá-las, salvando o arquivo `vagas_infojobs_processadas.xlsx` na pasta `data/`.
+4.  **(Opcional) Configure o Comportamento da Coleta:**
+    ```bash
+    cp .env.example .env
+    ```
+    Edite o `.env` para mudar, por exemplo, o número de páginas coletadas (`TALENTPULSE_MAX_PAGINAS`), rodar o navegador visível (`TALENTPULSE_HEADLESS=false`) ou ajustar os delays entre requisições. Sem o `.env`, os padrões de `config.py` são usados.
+
+5.  **Execute o Fluxo de Coleta e Processamento de Dados:**
+    Este passo coleta as vagas do Infojobs e as processa, salvando o arquivo `vagas_infojobs_processadas.xlsx` na pasta `data/`.
 
     ```bash
+    # No Windows:
     .\executar_fluxo.bat
+    # No macOS/Linux:
+    ./executar_fluxo.sh
     ```
     *Aguarde a conclusão, pois pode levar alguns minutos dependendo da quantidade de vagas e da velocidade da internet.*
 
-5.  **Inicie o Dashboard do Streamlit:**
+6.  **Inicie o Dashboard do Streamlit:**
     ```bash
     streamlit run dashboard_app.py
     ```
@@ -82,7 +118,7 @@ Contribuições são bem-vindas! Se você tiver sugestões, melhorias ou encontr
 
 ## 📄 Licença
 
-Este projeto está licenciado sob a Licença [Nome da Licença, ex: MIT License]. Veja o arquivo [LICENSE](LICENSE) para mais detalhes.
+Este projeto está licenciado sob a Licença MIT. Veja o arquivo [LICENSE](LICENSE) para mais detalhes.
 
 ---
 Desenvolvido com ❤️ por **Manoel Victor Duarte**

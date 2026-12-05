@@ -1,183 +1,352 @@
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.chrome.service import Service as ChromeService
-from webdriver_manager.chrome import ChromeDriverManager
-from bs4 import BeautifulSoup
-import pandas as pd
-import time
+"""Coleta de vagas de Desenvolvedor Software no Infojobs.
+
+Fluxo:
+    1. Verifica o robots.txt do site e só acessa URLs permitidas.
+    2. Abre a página de resultados com Selenium (headless por padrão).
+    3. Extrai os cards de vagas (título, empresa, localização, link).
+    4. Visita a página de detalhes de cada vaga para extrair o resumo.
+    5. Salva tudo em ``data/vagas_infojobs_brutas.xlsx``.
+
+Scraping educado: respeita robots.txt, usa User-Agent identificado,
+pausas aleatórias entre requisições e limite configurável de páginas
+(ver ``config.py`` / ``.env.example``).
+
+Uso:
+    python coleta_dados.py
+"""
+
+from __future__ import annotations
+
 import random
-import os
-from datetime import datetime # <<< NOVA ADIÇÃO: Para a data de coleta
+import sys
+import time
+import urllib.parse
+import urllib.robotparser
+from datetime import datetime
 
-# Importar classes para esperar elementos (WebDriverWait e expected_conditions)
-from selenium.webdriver.support.ui import WebDriverWait
+import pandas as pd
+from bs4 import BeautifulSoup
+from selenium import webdriver
+from selenium.common.exceptions import TimeoutException, WebDriverException
+from selenium.webdriver.chrome.options import Options as ChromeOptions
+from selenium.webdriver.chrome.service import Service as ChromeService
+from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
+from webdriver_manager.chrome import ChromeDriverManager
+
+import config
+
+logger = config.setup_logging()
+
+# Seletores da página de resultados do Infojobs. Se o site mudar o layout,
+# estes são os únicos pontos a ajustar — o restante do código não depende
+# de classes específicas.
+SELETOR_CARDS = ("div", {"class_": "js_rowCard"})
+SELETOR_LINK_TITULO = ("a", {"class_": "text-decoration-none"})
+SELETOR_TITULO_H2 = ("h2", {"class_": "h3 font-weight-bold text-body mb-8"})
+SELETOR_EMPRESA = ("div", {"class_": "text-body"})
+SELETOR_LOCALIZACAO = ("div", {"class_": "small text-medium mr-24"})
+
+# Seletores da descrição na página de detalhes, em ordem de preferência.
+SELETORES_DESCRICAO = [
+    ("p", {"class_": "mb-16 text-break white-space-pre-line"}),
+    ("div", {"class_": "my-24 text-medium white-space-pre-line"}),
+    ("div", {"class_": "box-body text-body"}),
+    ("div", {"class_": "vacancy-description"}),
+]
+
+RESUMO_NAO_ENCONTRADO = "Resumo não encontrado."
+RESUMO_ERRO = "Erro ao carregar resumo."
+RESUMO_BLOQUEADO_ROBOTS = "Resumo não disponível (robots.txt)."
 
 
-# URL do Infojobs para vagas de "Desenvolvedor Software"
-url_base = "https://www.infojobs.com.br/vagas-de-desenvolvedor-software.aspx"
+def verificar_robots(url_base: str) -> urllib.robotparser.RobotFileParser:
+    """Lê o robots.txt do site (uma vez por execução).
 
-# Criar a pasta 'data' se não existir
-if not os.path.exists('data'):
-    os.makedirs('data')
-
-print(f"Iniciando coleta de dados de: {url_base} usando Selenium...")
-
-# --- Configuração do WebDriver (Gerenciamento Automático) ---
-service = ChromeService(ChromeDriverManager().install())
-driver = webdriver.Chrome(service=service)
-# --- Fim da Configuração do WebDriver ---
-
-try:
-    driver.get(url_base)
-    print("Página carregada com sucesso! Aguardando o carregamento dos elementos...")
-    time.sleep(7) # Tempo inicial para a página de resultados carregar
-
-    # --- NOVO TRECHO: Lidar com o Popup de Confirmação ---
-    print("Verificando a existência do popup de confirmação...")
+    Se o robots.txt não puder ser baixado, registra um aviso e permite a
+    coleta — o comportamento padrão quando o arquivo está indisponível.
+    """
+    parser = urllib.robotparser.RobotFileParser()
+    parser.set_url(config.INFOJOBS_ROBOTS_URL)
     try:
-        # Espera até que o botão "Confirmar" seja clicável (tempo máximo de 10 segundos)
-        # O By.XPATH é útil quando queremos buscar por texto visível
-        confirmar_button = WebDriverWait(driver, 10).until(
-            EC.element_to_be_clickable((By.XPATH, "//button[contains(text(), 'Confirmar')]"))
+        parser.read()
+        logger.info("robots.txt lido de %s", config.INFOJOBS_ROBOTS_URL)
+    except Exception as exc:  # noqa: BLE001 - indisponibilidade de rede
+        logger.warning("Não foi possível ler o robots.txt (%s); prosseguindo.", exc)
+    if not parser.can_fetch("*", url_base):
+        logger.warning("robots.txt NÃO permite acesso a %s", url_base)
+    return parser
+
+
+def criar_driver() -> webdriver.Chrome:
+    """Cria o ChromeDriver com modo headless e User-Agent identificado."""
+    opcoes = ChromeOptions()
+    if config.HEADLESS:
+        opcoes.add_argument("--headless=new")
+    opcoes.add_argument(f"--user-agent={config.USER_AGENT}")
+    opcoes.add_argument("--window-size=1920,1080")
+    opcoes.add_argument("--disable-gpu")
+    opcoes.add_argument("--no-sandbox")
+    opcoes.add_argument("--disable-dev-shm-usage")
+    servico = ChromeService(ChromeDriverManager().install())
+    return webdriver.Chrome(service=servico, options=opcoes)
+
+
+def fechar_popup_confirmacao(driver: webdriver.Chrome) -> None:
+    """Clica no botão 'Confirmar' se o popup de confirmação aparecer."""
+    try:
+        botao = WebDriverWait(driver, 10).until(
+            EC.element_to_be_clickable(
+                (By.XPATH, "//button[contains(text(), 'Confirmar')]")
+            )
         )
-        confirmar_button.click()
-        print("Popup de confirmação clicado com sucesso!")
-        time.sleep(2) # Pequena pausa para o popup fechar
-    except Exception as e:
-        print(f"AVISO: Popup de confirmação não encontrado ou não foi clicável. Prosseguindo... ({e})")
-        # Se o popup não aparecer ou já tiver sido clicado, o script continua sem erro
-    # --- FIM DO NOVO TRECHO ---
+        botao.click()
+        logger.info("Popup de confirmação fechado.")
+        time.sleep(2)
+    except TimeoutException:
+        logger.info("Popup de confirmação não apareceu; prosseguindo.")
+    except Exception as exc:  # noqa: BLE001 - o popup é opcional, nunca pode travar a coleta
+        logger.warning("Não foi possível fechar o popup (%s); prosseguindo.", exc)
 
-    # Lista para armazenar os dados das vagas
-    dados_vagas = []
 
-    # Usar BeautifulSoup para analisar o HTML da página de resultados
-    soup_resultados = BeautifulSoup(driver.page_source, 'html.parser')
+def _texto_ou_padrao(elemento, padrao: str = "N/A") -> str:
+    if elemento is None:
+        return padrao
+    texto = elemento.get_text(strip=True)
+    return texto if texto else padrao
 
-    # ENCONTRAR TODOS OS "CARDS" DE VAGAS NA PÁGINA DE RESULTADOS
-    job_cards = soup_resultados.find_all('div', class_='js_rowCard')
 
-    print(f"Encontrados {len(job_cards)} cards de vagas na página de resultados.")
+def extrair_card(card) -> dict:
+    """Extrai título, empresa, localização e link de um card de vaga."""
+    titulo = "N/A"
+    link_vaga = "N/A"
+    empresa = "N/A"
+    localizacao = "N/A"
 
-    if not job_cards:
-        print("Nenhum card de vaga encontrado com a classe 'js_rowCard'. Verifique a estrutura HTML da página de resultados.")
-        print("Pode ser que a classe do container principal mudou ou seja outra.")
+    link_tag = card.find(*SELETOR_LINK_TITULO)
+    if link_tag is None:
+        # Fallback: qualquer link do card que aponte para uma vaga.
+        link_tag = card.find("a", href=True)
+    if link_tag is not None:
+        href = link_tag.get("href")
+        if href:
+            # urljoin resolve links relativos e absolutos corretamente.
+            link_vaga = urllib.parse.urljoin(
+                "https://www.infojobs.com.br", href
+            )
+        titulo_h2 = link_tag.find(*SELETOR_TITULO_H2) or link_tag.find("h2")
+        titulo = _texto_ou_padrao(titulo_h2)
 
-    for i, card in enumerate(job_cards):
-        titulo = "N/A"
-        link_vaga = "N/A"
-        empresa = "N/A"
-        localizacao = "N/A"
-        resumo = "N/A" # Agora será preenchido
-        
-        # --- NOVO TRECHO PARA EXTRAIR TÍTULO E LINK CORRETAMENTE ---
-        # Encontra a tag <a> que contém o h2 e é o link principal do card
-        link_tag = card.find('a', class_='text-decoration-none')
-        if link_tag:
-            # Extrai o link (href) da tag <a>
-            if link_tag.get('href') and link_tag.get('href').startswith('/'):
-                link_vaga = "https://www.infojobs.com.br" + link_tag.get('href')
-            else:
-                link_vaga = link_tag.get('href')
+    empresa_div = card.find(*SELETOR_EMPRESA)
+    if empresa_div is not None:
+        empresa_strong = empresa_div.find("strong")
+        empresa_a = empresa_div.find("a")
+        if empresa_strong is not None:
+            empresa = _texto_ou_padrao(empresa_strong)
+        elif empresa_a is not None:
+            empresa = _texto_ou_padrao(empresa_a)
 
-            # Encontra a tag <h2> DENTRO dessa tag <a> para extrair o título
-            titulo_h2 = link_tag.find('h2', class_='h3 font-weight-bold text-body mb-8')
-            if titulo_h2:
-                titulo = titulo_h2.text.strip()
-        # --- FIM DO NOVO TRECHO ---
-
-        # Extrair Nome da Empresa da página de resultados
-        empresa_div_text_body = card.find('div', class_='text-body')
-        if empresa_div_text_body:
-            empresa_strong = empresa_div_text_body.find('strong')
-            empresa_a = empresa_div_text_body.find('a')
-            
-            if empresa_strong:
-                empresa = empresa_strong.text.strip()
-            elif empresa_a:
-                empresa = empresa_a.text.strip() 
-
-        # Extrair Localização da página de resultados
-        localizacao_div = card.find('div', class_='small text-medium mr-24')
-        if localizacao_div:
-            localizacao = localizacao_div.text.strip()
-            localizacao = localizacao.split(',')[0].strip() 
-
+    localizacao_div = card.find(*SELETOR_LOCALIZACAO)
+    if localizacao_div is not None:
+        localizacao = _texto_ou_padrao(localizacao_div)
+        # Mantém só a cidade (antes da primeira vírgula).
+        localizacao = localizacao.split(",")[0].strip()
         if "km de você" in localizacao.lower():
-            localizacao = localizacao.replace("km de você", "").strip()
-            if localizacao.endswith(','):
-                localizacao = localizacao[:-1].strip()
-            if not localizacao: 
+            localizacao = (
+                localizacao.lower().replace("km de você", "").strip().rstrip(",")
+            )
+            if not localizacao:
                 localizacao = "N/A - Distância relativa"
 
-        # --- LÓGICA PARA EXTRAIR O RESUMO DA PÁGINA DE DETALHES ---
-        if titulo != "N/A" and link_vaga != "N/A" and link_vaga.startswith("http"): # Garante que temos título e link válidos
+    return {
+        "titulo": titulo,
+        "empresa": empresa,
+        "localizacao": localizacao,
+        "link": link_vaga,
+    }
+
+
+def extrair_resumo(
+    driver: webdriver.Chrome, link_vaga: str, robots: urllib.robotparser.RobotFileParser
+) -> str:
+    """Visita a página de detalhes e extrai a descrição da vaga."""
+    if not robots.can_fetch("*", link_vaga):
+        logger.warning("robots.txt bloqueia %s; resumo não coletado.", link_vaga)
+        return RESUMO_BLOQUEADO_ROBOTS
+    navegou = False
+    try:
+        driver.get(link_vaga)
+        navegou = True
+        time.sleep(
+            random.uniform(config.DELAY_DETALHE_MIN, config.DELAY_DETALHE_MAX)
+        )
+        soup_detalhe = BeautifulSoup(driver.page_source, "html.parser")
+        descricao = None
+        for seletor in SELETORES_DESCRICAO:
+            descricao = soup_detalhe.find(*seletor)
+            if descricao is not None:
+                break
+        if descricao is not None:
+            return descricao.get_text(separator=" ", strip=True)
+        logger.warning("Descrição não encontrada em %s", link_vaga)
+        return RESUMO_NAO_ENCONTRADO
+    except Exception as exc:  # noqa: BLE001 - rede/navegador
+        logger.error("Erro ao visitar %s: %s", link_vaga, exc)
+        return RESUMO_ERRO
+    finally:
+        # Só volta à lista se a navegação de fato aconteceu: se o
+        # driver.get() falhou antes de navegar, o back() sairia da
+        # página de resultados (ex.: voltar para about:blank) e as
+        # páginas restantes seriam perdidas.
+        if navegou:
             try:
-                driver.get(link_vaga)
-                time.sleep(random.uniform(3, 5)) # Tempo para a página de detalhes carregar
+                driver.back()
+                time.sleep(
+                    random.uniform(config.DELAY_LISTA_MIN, config.DELAY_LISTA_MAX)
+                )
+            except Exception as exc:  # noqa: BLE001 - navegador pode ter morrido
+                logger.warning("Não foi possível voltar à lista de vagas: %s", exc)
 
-                # Nova instância do BeautifulSoup para analisar o HTML da PÁGINA DE DETALHES
-                detail_soup = BeautifulSoup(driver.page_source, 'html.parser')
 
-                # Tentar encontrar a tag <p> da descrição da vaga com a classe exata que você encontrou
-                description_element = detail_soup.find('p', class_='mb-16 text-break white-space-pre-line')
-                
-                # Manter outras tentativas como fallback, caso a estrutura varie em outras páginas
-                if not description_element:
-                    description_element = detail_soup.find('div', class_='my-24 text-medium white-space-pre-line')
-                if not description_element:
-                    description_element = detail_soup.find('div', class_='box-body text-body')
-                if not description_element:
-                    description_element = detail_soup.find('div', class_='vacancy-description')
-                
-                if description_element:
-                    resumo = description_element.get_text(separator=' ', strip=True)
+def proxima_pagina(driver: webdriver.Chrome) -> str | None:
+    """Retorna a URL da próxima página de resultados, se houver."""
+    seletores = [
+        (By.CSS_SELECTOR, "a[rel='next']"),
+        (By.XPATH, "//a[contains(translate(text(), 'PRÓXIMA', 'próxima'), 'próxima')]"),
+        (By.XPATH, "//a[contains(@aria-label, 'xima')]"),
+    ]
+    for by, valor in seletores:
+        try:
+            elemento = driver.find_element(by, valor)
+            href = elemento.get_attribute("href")
+            if href:
+                return href
+        except Exception:  # noqa: BLE001 - elemento ausente é esperado
+            continue
+    return None
+
+
+def coletar() -> list[dict]:
+    """Executa a coleta completa e retorna a lista de vagas."""
+    robots = verificar_robots(config.INFOJOBS_URL_BASE)
+    if not robots.can_fetch("*", config.INFOJOBS_URL_BASE):
+        logger.error(
+            "robots.txt não permite a coleta da página de resultados. Abortando."
+        )
+        return []
+
+    dados_vagas: list[dict] = []
+    driver: webdriver.Chrome | None = None
+    try:
+        driver = criar_driver()
+        url_pagina = config.INFOJOBS_URL_BASE
+        pagina = 1
+        while url_pagina and pagina <= config.MAX_PAGINAS:
+            logger.info("Coletando página %d: %s", pagina, url_pagina)
+            driver.get(url_pagina)
+            try:
+                WebDriverWait(driver, 20).until(
+                    EC.presence_of_element_located(
+                        (By.CLASS_NAME, "js_rowCard")
+                    )
+                )
+            except TimeoutException:
+                # O popup de confirmação pode estar cobrindo a página:
+                # tenta fechá-lo UMA vez e espera os cards novamente.
+                # Se ainda assim não carregar, a estrutura do site mudou.
+                logger.info("Cards não carregaram; tentando fechar o popup.")
+                fechar_popup_confirmacao(driver)
+                try:
+                    WebDriverWait(driver, 15).until(
+                        EC.presence_of_element_located(
+                            (By.CLASS_NAME, "js_rowCard")
+                        )
+                    )
+                except TimeoutException:
+                    logger.warning(
+                        "Nenhum card de vaga carregou em %s. "
+                        "A estrutura HTML do site pode ter mudado.",
+                        url_pagina,
+                    )
+                    break
+
+            if pagina == 1:
+                fechar_popup_confirmacao(driver)
+
+            soup = BeautifulSoup(driver.page_source, "html.parser")
+            cards = soup.find_all(*SELETOR_CARDS)
+            logger.info("Encontrados %d cards na página %d.", len(cards), pagina)
+            if not cards:
+                logger.warning(
+                    "Nenhum card com a classe 'js_rowCard'. Verifique a "
+                    "estrutura HTML da página de resultados."
+                )
+                break
+
+            for i, card in enumerate(cards, start=1):
+                dados = extrair_card(card)
+                link_vaga = dados["link"]
+                resumo = RESUMO_NAO_ENCONTRADO
+                if (
+                    isinstance(link_vaga, str)
+                    and link_vaga != "N/A"
+                    and dados["titulo"] != "N/A"
+                    and link_vaga.startswith("http")
+                ):
+                    resumo = extrair_resumo(driver, link_vaga, robots)
                 else:
-                    # print(f"AVISO: Não encontrado elemento de descrição na página de detalhes: {link_vaga}. Verifique a classe.")
-                    resumo = "Resumo não encontrado."
+                    logger.warning(
+                        "Card %d da página %d sem título/link válido; "
+                        "resumo não coletado.",
+                        i,
+                        pagina,
+                    )
+                dados["resumo"] = resumo
+                dados["data_coleta"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                dados_vagas.append(dados)
+                time.sleep(random.uniform(0.2, 0.8))
 
-            except Exception as e:
-                print(f"ERRO: Ocorreu um erro ao visitar ou extrair resumo de {link_vaga}: {e}")
-                resumo = "Erro ao carregar resumo."
-            finally:
-                driver.back() 
-                time.sleep(random.uniform(2, 4)) # Tempo para voltar à página de resultados
-        else:
-            # print(f"AVISO: Título ou link da vaga não encontrados, pulando visita à página de detalhes para o card {i+1}.")
-            pass # Não imprimir para evitar excesso de logs
+            url_pagina = proxima_pagina(driver)
+            pagina += 1
+    except WebDriverException as exc:
+        logger.error("Erro no navegador durante a coleta: %s", exc)
+    except Exception as exc:  # noqa: BLE001 - garante salvamento parcial
+        logger.error("Erro durante a coleta: %s", exc)
+    finally:
+        if driver is not None:
+            logger.info("Fechando o navegador...")
+            try:
+                driver.quit()
+            except Exception as exc:  # noqa: BLE001 - driver pode já estar morto
+                logger.warning("Falha ao fechar o navegador: %s", exc)
+    return dados_vagas
 
-        # --- NOVA ADIÇÃO: Data da Coleta ---
-        data_coleta = datetime.now().strftime('%Y-%m-%d %H:%M:%S') # Formato AAAA-MM-DD HH:MM:SS
-        
-        dados_vagas.append({
-            'titulo': titulo,
-            'empresa': empresa,
-            'localizacao': localizacao,
-            'link': link_vaga,
-            'resumo': resumo,
-            'data_coleta': data_coleta # <<< Adicionando a nova coluna aqui!
-        })
-        
-        time.sleep(random.uniform(0.2, 0.8)) 
 
-except Exception as e:
-    print(f"Ocorreu um erro durante a coleta: {e}")
-finally:
-    print("Fechando o navegador...")
-    driver.quit() 
+def main() -> int:
+    logger.info(
+        "Iniciando coleta de dados de: %s usando Selenium...", config.INFOJOBS_URL_BASE
+    )
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    dados_vagas = coletar()
 
-# Converte a lista de dicionários em um DataFrame do Pandas
-df_vagas = pd.DataFrame(dados_vagas)
+    # Sempre salva com as colunas definidas, mesmo sem nenhuma vaga —
+    # assim o processamento recebe um arquivo válido e explica o problema.
+    df_vagas = pd.DataFrame(dados_vagas, columns=config.COLUNAS_BRUTAS)
+    logger.info("Dados coletados (amostra):\n%s", df_vagas.head().to_string())
+    df_vagas.to_excel(config.ARQUIVO_BRUTO, index=False)
+    logger.info(
+        "Dados brutos salvos em '%s' (formato Excel nativo).", config.ARQUIVO_BRUTO
+    )
+    logger.info("Total de vagas coletadas: %d", len(df_vagas))
+    if not dados_vagas:
+        logger.warning(
+            "Nenhuma vaga coletada. Verifique a conexão, o robots.txt e a "
+            "estrutura HTML do Infojobs."
+        )
+        return 1
+    return 0
 
-# Exibe o DataFrame original (antes do processamento)
-print("\nDados Coletados (DataFrame Original):")
-print(df_vagas.head()) # Exibir apenas o cabeçalho para não poluir muito o log
 
-# Salvar os dados brutos em um arquivo Excel na pasta 'data'
-nome_arquivo_bruto = "data/vagas_infojobs_brutas.xlsx"
-os.makedirs(os.path.dirname(nome_arquivo_bruto), exist_ok=True)
-df_vagas.to_excel(nome_arquivo_bruto, index=False)
-
-print(f"\nDados brutos salvos em '{nome_arquivo_bruto}' (formato Excel nativo).")
-print(f"Total de vagas coletadas: {len(df_vagas)}")
+if __name__ == "__main__":
+    sys.exit(main())
