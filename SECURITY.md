@@ -1,0 +1,117 @@
+# Política de Segurança — TalentPulse AI
+
+## Versões suportadas
+
+| Versão | Suportada |
+| ------ | --------- |
+| `main` (estado atual) | ✅ |
+| Commits anteriores ao `main` | ❌ — atualize para o `main` antes de relatar |
+
+O projeto é mantido por uma pessoa (o autor) e não tem releases
+versionadas; a única linha suportada é o `main` atual. Se você usa uma
+cópia antiga, atualize-a antes de relatar um problema — ele pode já
+estar corrigido.
+
+## Como relatar uma vulnerabilidade
+
+**Não abra uma issue pública.** Vulnerabilidades de segurança nunca devem
+ser relatadas em issues, discussões ou pull requests públicos.
+
+Relate de forma privada, pela aba **Security** do repositório, usando
+**GitHub Security Advisories**:
+
+1. Acesse https://github.com/ManoelVictorD/talent-pulse-ai/security/advisories
+2. Clique em **New draft security advisory**.
+3. Descreva o problema com o máximo de detalhe: o que acontece, onde
+   (arquivo/linha, se souber), como reproduzir e qual o impacto estimado.
+4. Se possível, indique uma correção ou mitigação.
+
+Se você não tiver acesso à aba Security (repositórios privados ou
+permissões), use o contato do autor no perfil do GitHub
+(https://github.com/ManoelVictorD) e informe que se trata de um relato
+privado de segurança.
+
+### O que acontece depois do relato
+
+- **Confirmação de recebimento em até 72 horas.**
+- O relato é avaliado e, se confirmado, corrigido no `main` (e, quando
+  fizer sentido, com um advisory publicado no GitHub).
+- Você será creditado no advisory, salvo se preferir permanecer anônimo.
+- Não há programa de recompensa (bug bounty): o projeto é pessoal e sem
+  fins comerciais.
+
+## Escopo
+
+### O que este projeto é (e o que não é)
+
+O TalentPulse AI é um projeto pessoal e educacional: coleta anúncios
+públicos de vagas no Infojobs, extrai tecnologias/nível/modalidade com
+um extrator por palavras-chave e exibe um painel Streamlit local. Não há
+servidor em produção, autenticação, contas de usuário, pagamentos ou
+armazenamento em nuvem. A superfície de ataque é pequena — e é assim por
+desenho.
+
+### Dados raspados e LGPD
+
+- **O que é coletado:** anúncios públicos de vagas — título, empresa,
+  localização, link e descrição. Não há login no site coletado e nenhuma
+  credencial é usada.
+- **Dados pessoais:** a descrição de uma vaga pode conter dados pessoais
+  (ex.: nome ou e-mail do recrutador no texto do anúncio). Esses dados
+  ficam **somente em arquivos locais** (`data/`, pasta ignorada pelo
+  Git), sem publicação, compartilhamento ou envio a terceiros. Não há
+  tratamento de dado pessoal sensível (LGPD, art. 11).
+- **Retenção e exclusão:** os dados permanecem na máquina do operador
+  enquanto os arquivos existirem; a exclusão é a remoção dos arquivos
+  `data/vagas_infojobs_brutas.xlsx` e
+  `data/vagas_infojobs_processadas.xlsx`. Não há retenção em servidor.
+- **Base legal (uso pessoal/educacional):** os dados são públicos e o
+  tratamento é local, sem divulgação. Se o projeto passar a publicar ou
+  compartilhar os dados coletados, a base legal e a minimização devem ser
+  reavaliadas antes.
+
+### Conformidade com robots.txt
+
+O coletor verifica o `robots.txt` do Infojobs (`urllib.robotparser`)
+antes de acessar cada URL (lista e detalhes) e não visita URLs
+bloqueadas — hoje, `/detailvacancy.aspx` (página de detalhes legada).
+O User-Agent se identifica (`talent-pulse-ai/1.0 ...`) e a coleta usa
+pausas aleatórias entre requisições para não sobrecarregar o site.
+Contornar o `robots.txt` (forçar o acesso a URLs bloqueadas) é uma
+violação desta política: se você encontrar um caminho que o faça,
+relate-o como vulnerabilidade em vez de usá-lo.
+
+### Segredos e credenciais
+
+- **Não há segredos neste projeto.** Não existe senha, token, chave de
+  API ou credencial de qualquer tipo no código, nos exemplos ou na
+  documentação. As variáveis de ambiente (`.env`) são só parâmetros
+  operacionais (URL, limites, delays, User-Agent, nível de log).
+- `.env` e variantes são ignorados pelo Git (`.gitignore`); `.env.example`
+  contém apenas valores comentados, sem nenhum valor real.
+- Se você encontrar algo que pareça um segredo no repositório ou no
+  histórico, relate-o por advisory privado — mesmo que seja um falso
+  positivo, é melhor verificar.
+
+### Dependências
+
+- 12 dependências diretas pinadas em `requirements.txt`. O Dependabot
+  verifica atualizações semanalmente (pip + GitHub Actions) e o CI roda
+  Bandit, Semgrep, CodeQL e Gitleaks a cada push e pull request
+  (`.github/workflows/ci.yml`).
+- Nenhuma dependência executa código remoto arbitrário em tempo de
+  execução; o único acesso de rede do projeto em execução é ao Infojobs
+  (coleta) e, no primeiro uso, ao download do ChromeDriver pelo
+  `webdriver-manager`.
+
+## Fora de escopo (não são vulnerabilidades)
+
+- O site coletado mudar o layout e a coleta parar de encontrar vagas
+  (falha funcional, não de segurança).
+- A ausência de autenticação no dashboard Streamlit: ele é um painel
+  local de um usuário, não um serviço publicado. Se você publicar o
+  painel na internet sem autenticação, o risco é seu — avalie antes.
+- Relatos sem prova de impacto (varreduras automatizadas genéricas sem
+  demonstração de exploração neste repositório).
+- Problemas em dependências de terceiros sem um caminho de exploração
+  neste projeto (relate ao mantenedor da dependência).
