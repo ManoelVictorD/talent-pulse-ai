@@ -37,9 +37,22 @@ Na UI, a DAG nasce pausada — ative-a (`Paused` → off). Para um teste
 imediato, use o botão ▶ (Trigger DAG). Os dados ficam em `data/`
 (volume `./:/opt/talentpulse` — o mesmo diretório do repo).
 
-Credenciais locais: usuário `airflow` / senha `airflow` e a chave
-Fernet no compose são **somente para desenvolvimento local** — nunca
-reutilize esses valores em ambiente compartilhado ou produção.
+Credenciais locais: usuário `airflow` / senha `airflow` são **somente
+para desenvolvimento local** — nunca reutilize esses valores em
+ambiente compartilhado ou produção. A chave Fernet do Airflow vem do
+`.env` (`AIRFLOW_FERNET_KEY`) e **nunca é commitada** — gere uma com:
+
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# coloque o valor em .env como: AIRFLOW_FERNET_KEY=<valor gerado>
+```
+
+> Histórico: o commit P1 (`7b9ba6d`) incluiu por engano uma chave
+> Fernet de dev no compose; ela foi removida da árvore no commit
+> seguinte e nunca foi usada em nenhum deploy (valor descartado,
+> nunca reutilizar). Como o Gitleaks escaneia o histórico completo,
+> o fingerprint dessa ocorrência está liberado em `.gitleaks.toml`
+> — qualquer segredo novo continua falhando o CI.
 
 ## Estrutura do compose
 

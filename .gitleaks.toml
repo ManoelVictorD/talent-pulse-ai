@@ -1,0 +1,26 @@
+# Gitleaks — allowlist de ocorrências HISTÓRICAS já removidas da árvore.
+#
+# O commit 7b9ba6d (P1) incluiu por engano uma chave Fernet de
+# desenvolvimento local em docker-compose.yml e uma linha vazia
+# "APP_KEY=" em docs/fontes-de-dados.md. Ambas foram REMOVIDAS da
+# árvore no commit seguinte (a Fernet passou a vir do .env, via
+# ${AIRFLOW_FERNET_KEY}, e a linha da doc foi comentada).
+#
+# A chave Fernet nunca foi usada em nenhum deploy — era só local, o
+# repo é público e o valor foi descartado (nunca reutilizar). O
+# "APP_KEY" vazio nunca foi uma chave real. Como o Gitleaks escaneia
+# o histórico completo (--log-opts=-1) e o histórico do main não é
+# reescrito, os dois fingerprints abaixo são liberados para que o
+# Gitleaks não falhe para sempre no commit antigo. Qualquer NOVA
+# ocorrência de segredo continua falhando o CI.
+#
+# NÃO adicionar novos fingerprints aqui sem justificar — um segredo
+# novo deve ser removido da árvore E rotacionado, não liberado.
+
+[allowlist]
+fingerprints = [
+  # docker-compose.yml:26 — chave Fernet de dev, removida da árvore.
+  "7b9ba6da46ce39068a8b516bb478880940c8315d:docker-compose.yml:generic-api-key:26",
+  # docs/fontes-de-dados.md:59 — linha vazia "APP_KEY=", sem valor real.
+  "7b9ba6da46ce39068a8b516bb478880940c8315d:docs/fontes-de-dados.md:generic-api-key:59",
+]
