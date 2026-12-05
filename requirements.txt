@@ -2,7 +2,7 @@
 # As dependências transitivas (de selenium, streamlit, matplotlib etc.)
 # são resolvidas automaticamente pelo pip e não são listadas aqui.
 # Instalação: pip install -r requirements.txt
-beautifulsoup4==4.13.4
+beautifulsoup4==4.15.0
 matplotlib==3.10.3
 numpy==2.2.6
 openpyxl==3.1.5
