@@ -181,3 +181,5 @@ Este projeto está licenciado sob a Licença MIT. Veja o arquivo [LICENSE](LICEN
 Desenvolvido com ❤️ por **Manoel Victor Duarte**
 * **LinkedIn:** https://www.linkedin.com/in/manoelvictorduarte/
 * **GitHub:** https://github.com/ManoelVictorD
+
+<!-- Branch protection só-status-checks ativada em 2026-12-06 (decisão 6, camadas adicionais de segurança). -->
