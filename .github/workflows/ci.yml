@@ -17,7 +17,7 @@ jobs:
     name: Testes (pytest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -38,7 +38,7 @@ jobs:
     name: Bandit (análise estática de segurança)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -57,7 +57,7 @@ jobs:
     name: Semgrep
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: semgrep/semgrep-action@v1
         with:
           config: auto
@@ -66,7 +66,7 @@ jobs:
     name: CodeQL (Python)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4
         with:
           languages: python
@@ -78,7 +78,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # fetch-depth: 0 — o Gitleaks precisa do histórico completo.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v3
@@ -87,7 +87,7 @@ jobs:
     name: Trivy (dependências)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Varredura fs: o CI não constrói a imagem Docker, então o Trivy
       # escaneia os manifestos do repo (requirements.txt). Mesmo padrão
       # dos outros repos (cobra-pix, titular-direto), que escaneiam a
@@ -106,7 +106,7 @@ jobs:
     name: Presidio (desidentificação LGPD)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
