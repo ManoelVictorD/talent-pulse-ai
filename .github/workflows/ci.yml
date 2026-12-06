@@ -1,7 +1,7 @@
 # CI — TalentPulse AI
 # Roda a cada push e pull request: testes de fumaça, Bandit, Semgrep,
-# CodeQL e Gitleaks. Nenhum job precisa de navegador, do site Infojobs
-# ou do servidor Streamlit (os testes usam stubs — ver tests/).
+# CodeQL, Gitleaks, Trivy e Presidio. Nenhum job precisa de navegador, do
+# site Infojobs ou do servidor Streamlit (os testes usam stubs — ver tests/).
 name: CI
 
 on:
@@ -82,6 +82,25 @@ jobs:
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v3
+
+  trivy:
+    name: Trivy (dependências)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Varredura fs: o CI não constrói a imagem Docker, então o Trivy
+      # escaneia os manifestos do repo (requirements.txt). Mesmo padrão
+      # dos outros repos (cobra-pix, titular-direto), que escaneiam a
+      # imagem construída — aqui o alvo é o filesystem.
+      - name: Trivy — varredura do filesystem
+        uses: aquasecurity/trivy-action@v0.24.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
 
   presidio:
     name: Presidio (desidentificação LGPD)

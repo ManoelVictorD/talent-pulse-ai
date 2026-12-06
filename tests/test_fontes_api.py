@@ -11,6 +11,8 @@ Executar: ``python -m pytest tests/test_fontes_api.py -v``
 
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 import pandas as pd
 import pytest
 import requests
@@ -34,7 +36,10 @@ class _FakeResponse:
 
 
 def _fake_get_arbeitnow(url, params=None, headers=None, timeout=None):
-    assert "arbeitnow.com" in url
+    # Hostname exato (www.arbeitnow.com): substring permitiria
+    # "evil-arbeitnow.com/..." ou ".../arbeitnow.com" — CodeQL
+    # py/incomplete-url-substring-sanitization.
+    assert urlparse(url).hostname == "www.arbeitnow.com"
     return _FakeResponse(
         {
             "data": [
@@ -66,7 +71,9 @@ def _fake_get_arbeitnow(url, params=None, headers=None, timeout=None):
 
 
 def _fake_get_aidevjobs(url, params=None, headers=None, timeout=None):
-    assert "aidevboard.com" in url
+    # Hostname exato (aidevboard.com, apex — sem "www"): ver
+    # comentário em _fake_get_arbeitnow.
+    assert urlparse(url).hostname == "aidevboard.com"
     return _FakeResponse(
         {
             "jobs": [
@@ -86,7 +93,9 @@ def _fake_get_aidevjobs(url, params=None, headers=None, timeout=None):
 
 
 def _fake_get_adzuna(url, params=None, headers=None, timeout=None):
-    assert "api.adzuna.com" in url
+    # Hostname exato (api.adzuna.com): ver comentário em
+    # _fake_get_arbeitnow.
+    assert urlparse(url).hostname == "api.adzuna.com"
     assert params["app_id"] == "id-teste" and params["app_key"] == "key-teste"
     return _FakeResponse(
         {
