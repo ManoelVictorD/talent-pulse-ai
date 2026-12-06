@@ -93,7 +93,7 @@ jobs:
       # dos outros repos (cobra-pix, titular-direto), que escaneiam a
       # imagem construída — aqui o alvo é o filesystem.
       - name: Trivy — varredura do filesystem
-        uses: aquasecurity/trivy-action@v0.24.0
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           scan-type: fs
           scan-ref: .
