@@ -40,6 +40,30 @@ privado de segurança.
 - Não há programa de recompensa (bug bounty): o projeto é pessoal e sem
   fins comerciais.
 
+## Resposta a incidentes
+
+Quando um incidente de segurança é detectado (vazamento da chave
+Adzuna ou do Fernet do Airflow, acesso indevido ao painel, dataset
+adulterado, uso indevido da conta), o operador segue estes passos,
+nesta ordem:
+
+1. **Quem:** o operador do projeto (quem roda a coleta) conduz a
+   resposta; se mais alguém tiver acesso à máquina, avise-o.
+2. **Conter:** revogue o segredo vazado imediatamente — Adzuna:
+   gere outra chave no painel do provedor e atualize o `.env`;
+   Fernet do Airflow: gere outra chave e re-criptografe as
+   credenciais do Airflow. Pare a coleta (`docker compose down`
+   ou o processo local) até entender o alcance.
+3. **Prazo:** conter em até 24 h; avaliar o alcance (quais dados
+   foram tocados) em até 72 h.
+4. **Comunicar:** se o incidente expuser dado pessoal de terceiros
+   (ex.: dataset com dado não desidentificado publicado), avaliar
+   a comunicação à ANPD e aos titulares conforme a LGPD, art. 48.
+5. **Registrar:** anotar o incidente (data, o que aconteceu, o
+   que foi contido, o que foi comunicado) e revisar o que falhou
+   para não se repetir — ex.: segredo vazado vira rotação de
+   segredo e revisão de quem tinha acesso ao `.env`.
+
 ## Escopo
 
 ### O que este projeto é (e o que não é)

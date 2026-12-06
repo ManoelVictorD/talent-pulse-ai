@@ -97,6 +97,43 @@ def test_pushgateway_recusa_esquema_invalido():
         metricas.enviar_pushgateway(m, "gopher://localhost:70/x")
 
 
+def test_pushgateway_http_remoto_recusado():
+    m = metricas.Metricas()
+    m.definir("talentpulse_vagas_processadas", "Vagas.", 1)
+    with pytest.raises(ValueError, match="localhost"):
+        metricas.enviar_pushgateway(m, "http://192.168.1.10:9091")
+    with pytest.raises(ValueError, match="localhost"):
+        metricas.enviar_pushgateway(m, "http://pushgateway.exemplo.com:9091")
+
+
+def test_pushgateway_http_localhost_e_https_aceitos(monkeypatch):
+    import urllib.request
+
+    chamadas = []
+
+    class _Resposta:
+        status = 202
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def _urlopen_fake(requisicao, timeout=10):
+        chamadas.append(requisicao.full_url)
+        return _Resposta()
+
+    monkeypatch.setattr(urllib.request, "urlopen", _urlopen_fake)
+    m = metricas.Metricas()
+    m.definir("talentpulse_vagas_processadas", "Vagas.", 1)
+    metricas.enviar_pushgateway(m, "http://localhost:9091")
+    metricas.enviar_pushgateway(m, "http://127.0.0.1:9091")
+    metricas.enviar_pushgateway(m, "https://pushgateway.exemplo.com:9091")
+    assert len(chamadas) == 3
+    assert chamadas[0].startswith("http://localhost:9091/metrics/job/")
+
+
 def test_main_resumo_escreve_arquivo(tmp_path, monkeypatch):
     excel = tmp_path / "vagas_infojobs_processadas.xlsx"
     _escrever_excel_teste(excel)

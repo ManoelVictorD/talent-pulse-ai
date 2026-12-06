@@ -195,17 +195,26 @@ def enviar_pushgateway(metricas: Metricas, url: str, job: str = "talentpulse") -
     """Envia as métricas ao Pushgateway (PUT, só quando configurado).
 
     A URL vem do operador (``TALENTPULSE_PUSHGATEWAY_URL``, via
-    ``.env``), nunca de entrada externa — e o esquema é validado aqui
-    (só http/https): um valor mal configurado (ex.: ``file://``) falha
-    com erro claro em vez de ser usado.
+    ``.env``), nunca de entrada externa — e o esquema é validado aqui:
+    ``http`` só vale para localhost/127.0.0.1 (o Pushgateway local,
+    sem TLS); qualquer outro host exige ``https`` — métricas em texto
+    claro para fora da máquina não são aceitas. Um valor mal
+    configurado (ex.: ``file://``) falha com erro claro em vez de
+    ser usado.
     """
     from urllib.parse import urlparse
 
-    esquema = urlparse(url).scheme
+    partes = urlparse(url)
+    esquema = partes.scheme
     if esquema not in ("http", "https"):
         raise ValueError(
             f"Pushgateway URL com esquema inválido: {esquema!r} "
             "(use http:// ou https://)."
+        )
+    if esquema == "http" and partes.hostname not in ("localhost", "127.0.0.1"):
+        raise ValueError(
+            "Pushgateway URL http:// fora do localhost recusada: "
+            f"{partes.hostname!r} (use https:// para hosts remotos)."
         )
     destino = url.rstrip("/") + f"/metrics/job/{job}"
     requisicao = urllib.request.Request(

@@ -8,14 +8,21 @@ on:
   push:
   pull_request:
 
-permissions:
-  contents: read
-  security-events: write
+# Permissões mínimas por job (A23, pente fino final 2026-12-06): o
+# GITHUB_TOKEN de cada job só tem o que o job usa — nada de
+# top-level com ``security-events: write`` para todos. Só o job
+# ``codeql`` precisa escrever em security-events (upload do SARIF);
+# os demais leem o conteúdo (checkout) e, no ``sbom``, publicam o
+# artefato (o upload-artifact funciona com ``contents: read``).
+# O Semgrep NÃO faz upload de SARIF (só portão de CI), por isso não
+# precisa de ``security-events: write``.
 
 jobs:
   test:
     name: Testes (pytest)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -37,6 +44,8 @@ jobs:
   bandit:
     name: Bandit (análise estática de segurança)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -56,6 +65,8 @@ jobs:
   semgrep:
     name: Semgrep
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: semgrep/semgrep-action@713efdd345f3035192eaa63f56867b88e63e4e5d # v1
@@ -65,6 +76,9 @@ jobs:
   codeql:
     name: CodeQL (Python)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
@@ -79,6 +93,8 @@ jobs:
   pip-audit:
     name: pip-audit (dependências Python)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -99,6 +115,8 @@ jobs:
   gitleaks:
     name: Gitleaks (segredos no histórico)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       # fetch-depth: 0 — o Gitleaks precisa do histórico completo.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -109,27 +127,54 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   trivy:
-    name: Trivy (dependências)
+    name: Trivy (imagem Docker)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # Varredura fs: o CI não constrói a imagem Docker, então o Trivy
-      # escaneia os manifestos do repo (requirements.txt). Mesmo padrão
-      # dos outros repos (cobra-pix, titular-direto), que escaneiam a
-      # imagem construída — aqui o alvo é o filesystem.
-      - name: Trivy — varredura do filesystem
+      # Varredura da IMAGEM construída (pente fino final 2026-12-06):
+      # o scan de imagem é superconjunto do scan fs — cobre o venv
+      # (mesmas dependências do requirements.txt, que o pip-audit já
+      # audita) E o sistema operacional da base. O scan fs anterior
+      # foi substituído, não somado.
+      - name: Build image
+        run: docker build -t talent-pulse-ai:ci .
+      - name: Trivy — varredura da imagem Docker
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
-          scan-type: fs
-          scan-ref: .
+          image-ref: talent-pulse-ai:ci
           format: table
           exit-code: '1'
           ignore-unfixed: true
           severity: 'CRITICAL,HIGH'
 
+  sbom:
+    name: SBOM (CycloneDX, artefato)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build image
+        run: docker build -t talent-pulse-ai:ci .
+      - name: Generate SBOM (CycloneDX)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: talent-pulse-ai:ci
+          format: cyclonedx
+          output: sbom.cyclonedx.json
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cyclonedx.json
+
   presidio:
     name: Presidio (desidentificação LGPD)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7

@@ -28,7 +28,10 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__DEFAULT_TIMEZONE: America/Sao_Paulo
     AIRFLOW__API__AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth"
     # Dependências dos scripts do pipeline instaladas no container.
-    _PIP_ADDITIONAL_REQUIREMENTS: "pandas==2.2.3 beautifulsoup4==4.13.4 requests==2.32.4 python-dotenv==1.1.0 openpyxl==3.1.5"
+    # Pins alinhados com o requirements.txt (pente fino final
+    # 2026-12-06): beautifulsoup4/requests/python-dotenv estavam
+    # defasados aqui (4.13.4/2.32.4/1.1.0 vs 4.15.0/2.34.2/1.2.4).
+    _PIP_ADDITIONAL_REQUIREMENTS: "pandas==2.2.3 beautifulsoup4==4.15.0 requests==2.34.2 python-dotenv==1.2.4 openpyxl==3.1.5"
   volumes:
     - ./dags:/opt/airflow/dags
     - ./logs:/opt/airflow/logs
@@ -40,7 +43,12 @@ x-airflow-common: &airflow-common
 
 services:
   postgres:
-    image: postgres:13
+    # Postgres 16 (pente fino final 2026-12-06): o 13 chegou ao fim
+    # da vida em nov/2025 e não recebe mais correções. O Airflow
+    # 2.10.5 suporta até o 16. ATENÇÃO: um volume antigo criado com
+    # o 13 NÃO é compatível — remova-o antes de subir
+    # (``docker compose down -v``) e deixe o banco ser recriado.
+    image: postgres:16
     environment:
       POSTGRES_USER: airflow
       POSTGRES_PASSWORD: airflow

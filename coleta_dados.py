@@ -19,6 +19,7 @@ Uso:
 
 from __future__ import annotations
 
+import ipaddress
 import random
 import sys
 import time
@@ -112,6 +113,40 @@ def fechar_popup_confirmacao(driver: webdriver.Chrome) -> None:
         logger.warning("Não foi possível fechar o popup (%s); prosseguindo.", exc)
 
 
+def _link_detalhe_permitido(link: str) -> bool:
+    """Devolve True só para links de detalhe que o navegador pode visitar.
+
+    O link vem do HTML raspado (influência do site): só é aceito
+    ``https`` para um host público. ``http`` (texto claro),
+    ``javascript:``/``data:`` e hosts internos são recusados — um
+    host que seja IP privado, loopback, link-local, reservado,
+    multicast ou não especificado (ex.: 169.254.169.254, o endpoint
+    de metadados de nuvem, ou 127.0.0.1) nunca é visitado. Nomes de
+    host (não-IP) passam: o destino é um site público de empregos,
+    não uma rede interna.
+    """
+    if not isinstance(link, str):
+        return False
+    try:
+        partes = urllib.parse.urlparse(link)
+    except ValueError:
+        return False
+    if partes.scheme != "https" or not partes.hostname:
+        return False
+    try:
+        ip = ipaddress.ip_address(partes.hostname)
+    except ValueError:
+        return True  # nome de host: site público, sem IP para checar
+    return not (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+        or ip.is_unspecified
+    )
+
+
 def _texto_ou_padrao(elemento, padrao: str = "N/A") -> str:
     if elemento is None:
         return padrao
@@ -137,6 +172,13 @@ def extrair_card(card) -> dict:
             link_vaga = urllib.parse.urljoin(
                 "https://www.infojobs.com.br", href
             )
+            # O href vem do HTML raspado: esquemas como ``javascript:``
+            # ou ``data:`` chegam intactos no urljoin e não podem ser
+            # salvos nem visitados — só http(s) é link de vaga. (O
+            # ``http`` é guardado, mas o coletor só VISITA https — ver
+            # ``_link_detalhe_permitido`` em ``coletar``.)
+            if not link_vaga.startswith(("http://", "https://")):
+                link_vaga = "N/A"
         titulo_h2 = link_tag.find(*SELETOR_TITULO_H2) or link_tag.find("h2")
         titulo = _texto_ou_padrao(titulo_h2)
 
@@ -294,7 +336,7 @@ def coletar() -> list[dict]:
                     isinstance(link_vaga, str)
                     and link_vaga != "N/A"
                     and dados["titulo"] != "N/A"
-                    and link_vaga.startswith("http")
+                    and _link_detalhe_permitido(link_vaga)
                 ):
                     resumo = extrair_resumo(driver, link_vaga, robots)
                 else:
@@ -311,6 +353,16 @@ def coletar() -> list[dict]:
                 time.sleep(random.uniform(0.2, 0.8))
 
             url_pagina = proxima_pagina(driver)
+            # A URL da próxima página também vem do HTML raspado: só
+            # segue se for um link de detalhe permitido (https, host
+            # público) — senão a coleta termina aqui, sem navegar.
+            if url_pagina is not None and not _link_detalhe_permitido(url_pagina):
+                logger.warning(
+                    "Próxima página com URL não permitida (%s); "
+                    "coleta encerrada.",
+                    url_pagina,
+                )
+                url_pagina = None
             pagina += 1
     except WebDriverException as exc:
         logger.error("Erro no navegador durante a coleta: %s", exc)

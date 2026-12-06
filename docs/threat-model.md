@@ -113,7 +113,7 @@ dashboard Streamlit ↔ navegador do operador (local, sem autenticação);
 |---|---|---|---|
 | T1 | Resumo adulterado em trânsito (MITM) → dado falso no dataset | TLS nas APIs e no Selenium; sem HTTP puro em lugar nenhum. | Baixo. |
 | T2 | Excel processado adulterado no disco → dashboard mostra dados falsos | `data/` local, permissão do usuário; só o pipeline e o dashboard leem o arquivo. Não há assinatura do dataset (aceito — ver §6). | Baixo — quem escreve em `data/` já tem acesso à máquina. |
-| T3 | Dependência comprometida (supply chain) | Versões fixadas em `requirements.txt`; Dependabot; Bandit/Semgrep/CodeQL no CI. | Médio — não há hash-pinning (`pip hash-checking`) nem SBOM publicado ainda. |
+| T3 | Dependência comprometida (supply chain) | Versões fixadas em `requirements.txt`; Dependabot; Bandit/Semgrep/CodeQL no CI; SBOM CycloneDX gerado como artefato do CI (job `sbom`). | Médio — não há hash-pinning (`pip hash-checking`). |
 | T4 | Layout do Infojobs muda → seletores quebram e a coleta salva dados errados | Seletores documentados e testados com HTML real (`tests/test_smoke.py`); a coleta falha visivelmente (0 cards) em vez de salvar lixo — ver `docs/architecture.md` §4. | Baixo — falha funcional, não de segurança. |
 
 ### 4.3 Repudiation (negação)
@@ -197,7 +197,7 @@ delays removidos ou páginas aumentadas sem critério
 | # | Risco aceito | Por quê |
 |---|---|---|
 | RA-1 | Fallback por regex não detecta nomes próprios | Sem NER não há como detectar nomes; o Presidio (opcional) cobre. Documentado em `docs/privacidade-lgpd.md` — não escondido. |
-| RA-2 | Sem hash-pinning das dependências nem SBOM publicado | Versões fixadas + Dependabot + scanners de CI cobrem o essencial; hash-pinning é P2. |
+| RA-2 | Sem hash-pinning das dependências (o SBOM agora é gerado como artefato do CI, job `sbom`) | Versões fixadas + Dependabot + scanners de CI + SBOM cobrem o essencial; hash-pinning é P2. |
 | RA-3 | Sem filtro de redação de segredos nos logs | O código nunca registra valores de `.env`; o filtro do bot não foi portado porque não há log de segredo para mascarar. Reavaliar se algum log passar a incluir valores de ambiente. |
 | RA-4 | Dashboard sem autenticação | É um painel local de um usuário, não um serviço publicado (`SECURITY.md`). Publicar sem autenticação é decisão — e risco — do operador. |
 | RA-5 | Sem assinatura/verificação do dataset processado | O dataset é local, no disco do operador; assinar adicionaria complexidade sem ameaça realista hoje. |
@@ -247,3 +247,49 @@ fonte da verdade; o diagrama é só visualização.
 - **Rate limiting / CORS**: não se aplicam (sem login nem API
   pública); a coleta externa já tem timeout de 20 s, delays e
   `robots.txt`.
+
+## 10. Pente fino final — 2026-12-06
+
+Verificação contra a baseline v2.1 completa (A1–A28 + B1–B13
+pertinentes + §3) e correções aplicadas:
+
+- **Links da coleta validados (B10/SSRF)**: `_link_detalhe_permitido`
+  em `coleta_dados.py` — só `https` para host público é visitado
+  pelo Selenium (detalhe e paginação); `http`, `javascript:`/`data:`
+  e IPs internos (privado, loopback, link-local — ex.:
+  169.254.169.254) são recusados. O link salvo em `extrair_card`
+  também descarta esquemas fora de http(s). Testes em
+  `tests/test_coleta_links.py`.
+- **Pushgateway só-https fora do localhost (A20/B10)**:
+  `metricas.enviar_pushgateway` recusa `http://` para qualquer
+  host que não seja localhost/127.0.0.1; testes em
+  `tests/test_metricas.py`.
+- **Trivy na imagem Docker (A24)**: o job `trivy` constrói a
+  imagem e a escaneia (superconjunto do scan fs anterior); o job
+  `sbom` gera o SBOM CycloneDX como artefato (A25 — T3/RA-2
+  atualizados).
+- **Permissões mínimas do CI (A23)**: `security-events: write` só
+  no job `codeql`; demais jobs com `contents: read` (e o
+  `scorecard.yml` com as quatro permissões no job `analysis`).
+  O upload-sarif do Scorecard subiu de CodeQL Action v3 para v4.
+- **Postgres 13 → 16 (A14)**: o 13 chegou ao fim da vida em
+  nov/2025; o Airflow 2.10.5 suporta até o 16. Um volume antigo
+  do 13 precisa ser removido e recriado (ver `docker-compose.yml`).
+  Pins do `_PIP_ADDITIONAL_REQUIREMENTS` alinhados com o
+  `requirements.txt`.
+- **Secret scanning (A5)**: padrões de provedor + push protection
+  ativos; padrões não-provedor e validity checks NÃO puderam ser
+  ligados pela API (o PATCH retorna 200 mas não aplica — é ajuste
+  de interface, em Settings → Code security, 1 min por repo).
+- **Scorecard (A18)**: após o re-disparo, restam por desenho
+  `Fuzzing` (sem infra de fuzzing), `CIIBestPractices` (cadastro
+  manual), `CodeReview` (conflita com a branch protection
+  só-status-checks, decisão 6) e `PinnedDependencies/pipCommand`
+  (hash-pinning de pip — fora do escopo da baseline, que cobre
+  Actions).
+- **Semgrep (A19)**: é portão de CI sem upload de SARIF; a
+  evidência SARIF vem do CodeQL security-extended.
+- **Monitoramento (A28)**: sem telemetria — o monitoramento é o
+  CI + os alertas do GitHub (Dependabot, secret scanning, code
+  scanning); o Uptime Kuma segue documentado, não instalado
+  (RA-6).
