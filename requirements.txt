@@ -14,7 +14,7 @@ seaborn==0.13.2
 selenium==4.33.0
 streamlit==1.54.0
 webdriver-manager==4.0.2
-wordcloud==1.9.4
+wordcloud==1.9.6
 
 # Opcional (desidentificação com Presidio — ver docs/privacidade-lgpd.md):
 # O Presidio é testado no CI num job isolado (presidio, sem selenium)
