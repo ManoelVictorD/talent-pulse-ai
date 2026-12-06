@@ -9,7 +9,6 @@ __pycache__
 *.log
 *.xlsx
 data/
-.streamlit/
 docs/
 tests/
 js/

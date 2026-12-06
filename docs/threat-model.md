@@ -230,3 +230,20 @@ Streamlit e Airflow (DAG); **stores** `.env`, `data/*.xlsx`, logs;
 elemento (I1/A1 na Desidentificação, S1/A3 no `.env`, E2 no Dashboard,
 D1 na Coleta, T3 nas Dependências). O arquivo deste documento é a
 fonte da verdade; o diagrama é só visualização.
+
+## 9. Camadas adicionais — 2026-12-06
+
+- **pip-audit bloqueante no CI** (qualquer vuln conhecida no
+  `requirements.txt`; o pip-audit não tem filtro por severidade).
+- **CodeQL security-extended** (além do Semgrep).
+- **Dependabot docker** (imagem base fixada por digest).
+- **Dependency review** em PRs (falha em HIGH/CRITICAL) e **OSSF
+  Scorecard** semanal (`.github/workflows/`).
+- **Streamlit endurecido** (`.streamlit/config.toml`): XSRF ligada,
+  upload limitado a 10 MB, telemetria desligada. Headers de resposta
+  customizados (CSP/HSTS) NÃO são possíveis no Streamlit —
+  limitação registrada no `SECURITY.md`; o dashboard é local, sem
+  login nem dado de usuário.
+- **Rate limiting / CORS**: não se aplicam (sem login nem API
+  pública); a coleta externa já tem timeout de 20 s, delays e
+  `robots.txt`.

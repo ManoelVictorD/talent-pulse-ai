@@ -70,8 +70,31 @@ jobs:
       - uses: github/codeql-action/init@v4
         with:
           languages: python
+          # Queries estendidas (camada adicional 2026-12-06): cobre
+          # mais padrões que o conjunto padrão, sem remover o Semgrep.
+          queries: security-extended
       # Python não precisa de build: init + analyze bastam (sem autobuild).
       - uses: github/codeql-action/analyze@v4
+
+  pip-audit:
+    name: pip-audit (dependências Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Instalar o pip-audit
+        run: pip install pip-audit
+      # Bloqueante em qualquer vulnerabilidade conhecida no
+      # requirements.txt. O pip-audit (2.x) NÃO tem filtro por
+      # severidade (--severity/--fail-on não existem — verificado em
+      # 2026-12-06), por isso o portão é qualquer vuln, MAIS estrito
+      # que a baseline (HIGH/CRITICAL). Camada adicional 2026-12-06:
+      # o Trivy fs já cobria os manifestos; o pip-audit cobre o
+      # requirements.txt direto, com o banco OSV/PyPA.
+      - name: Auditar requirements.txt
+        run: pip-audit -r requirements.txt --desc
 
   gitleaks:
     name: Gitleaks (segredos no histórico)

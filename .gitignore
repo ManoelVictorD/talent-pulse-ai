@@ -28,7 +28,15 @@ __pycache__/
 data/
 
 # Ignorar arquivos de configuração local do Streamlit
-.streamlit/
+# (o `/*` em vez de `/` permite a exceção abaixo: o git não desce em
+# diretório ignorado, então negar o arquivo dentro de `.streamlit/`
+# não funcionaria).
+.streamlit/*
+# EXCEÇÃO (2026-12-06): o config.toml com os endurecimentos do servidor
+# (XSRF, limite de upload, sem telemetria) É versionado — é config de
+# segurança do projeto, não preferência local. O resto da pasta continua
+# ignorado (ex.: secrets.toml local jamais entra no Git).
+!.streamlit/config.toml
 
 # Ignorar arquivos de IDEs populares (Ex: VS Code)
 .vscode/

@@ -1,0 +1,21 @@
+# Configuração do servidor Streamlit — TalentPulse AI
+#
+# Camada adicional de segurança 2026-12-06. O Streamlit NÃO permite
+# headers de segurança customizados (CSP, HSTS, etc.) nas respostas —
+# limitação registrada no SECURITY.md — por isso o que é configurável
+# aqui é travado explicitamente (em vez de depender dos padrões):
+#
+# - enableXsrfProtection: proteção XSRF do Streamlit ligada (padrão,
+#   travada aqui para nenhuma mudança futura de padrão abrir brecha).
+# - enableCORS: DEIXADO NO PADRÃO (true = proteção CORS ligada). NÃO
+#   desligar: false desabilitaria a proteção, não a ativaria.
+# - maxUploadSize: 10 MB (padrão é 200 MB). O dashboard não tem
+#   uploader de arquivo; o teto baixo limita abuso se um for
+#   adicionado no futuro.
+# - gatherUsageStats: false — sem telemetria de uso para o Streamlit.
+[server]
+enableXsrfProtection = true
+maxUploadSize = 10
+
+[browser]
+gatherUsageStats = false

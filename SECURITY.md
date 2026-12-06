@@ -96,13 +96,27 @@ relate-o como vulnerabilidade em vez de usá-lo.
 ### Dependências
 
 - 12 dependências diretas pinadas em `requirements.txt`. O Dependabot
-  verifica atualizações semanalmente (pip + GitHub Actions) e o CI roda
-  Bandit, Semgrep, CodeQL e Gitleaks a cada push e pull request
+  verifica atualizações semanalmente (pip + GitHub Actions + Docker) e
+  o CI roda Bandit, Semgrep, CodeQL (security-extended), pip-audit,
+  Gitleaks e Trivy a cada push e pull request
   (`.github/workflows/ci.yml`).
 - Nenhuma dependência executa código remoto arbitrário em tempo de
   execução; o único acesso de rede do projeto em execução é ao Infojobs
   (coleta) e, no primeiro uso, ao download do ChromeDriver pelo
   `webdriver-manager`.
+
+### Dashboard Streamlit (limitações conhecidas, 2026-12-06)
+
+- O Streamlit **não permite headers de segurança customizados**
+  (CSP, HSTS, `X-Content-Type-Options`) nas respostas — limitação
+  da plataforma, não do projeto. Compensação: o dashboard é local
+  (não publicado), sem login e sem dado de usuário; as proteções
+  configuráveis estão travadas em `.streamlit/config.toml`
+  (XSRF ligada, upload limitado a 10 MB, telemetria desligada).
+- Rate limiting não se aplica: não há login nem API pública — o
+  servidor é local, de um usuário. A coleta externa já tem delays
+  educados, `robots.txt` e timeout (`TALENTPULSE_API_TIMEOUT`, 20 s).
+- CORS: sem API cross-origin; o dashboard só serve o próprio HTML.
 
 ## Fora de escopo (não são vulnerabilidades)
 

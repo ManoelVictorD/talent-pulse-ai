@@ -108,6 +108,10 @@ COPY --from=builder /opt/venv /opt/venv
 COPY --chown=talentpulse:talentpulse analise_dados.py coleta_dados.py \
     config.py dashboard_app.py fontes_api.py lucide_icons.py \
     privacidade.py processamento_dados.py ./
+# Configuração do servidor Streamlit (XSRF, limite de upload, sem
+# telemetria — ver .streamlit/config.toml). O .dockerignore NÃO exclui
+# mais o .streamlit/ por causa desta cópia.
+COPY --chown=talentpulse:talentpulse .streamlit/ ./.streamlit/
 COPY --chown=talentpulse:talentpulse .env.example ./
 
 USER talentpulse
