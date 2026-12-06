@@ -271,6 +271,9 @@ pertinentes + §3) e correções aplicadas:
 - **Permissões mínimas do CI (A23)**: `security-events: write` só
   no job `codeql`; demais jobs com `contents: read` (e o
   `scorecard.yml` com as quatro permissões no job `analysis`).
+  O top-level fica vazio (`permissions: {}` — deny-by-default):
+  sem ele o Scorecard pontuava 8 ("no topLevel permission
+  defined"); com ele, 10.
   O upload-sarif do Scorecard subiu de CodeQL Action v3 para v4.
 - **Postgres 13 → 16 (A14)**: o 13 chegou ao fim da vida em
   nov/2025; o Airflow 2.10.5 suporta até o 16. Um volume antigo
