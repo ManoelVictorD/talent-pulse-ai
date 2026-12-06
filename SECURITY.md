@@ -95,7 +95,9 @@ relate-o como vulnerabilidade em vez de usá-lo.
 
 ### Dependências
 
-- 12 dependências diretas pinadas em `requirements.txt`. O Dependabot
+- 14 dependências diretas pinadas em `requirements.txt` (12 do
+  projeto + Pillow e urllib3, pinados como transitivas — ver o
+  comentário no arquivo). O Dependabot
   verifica atualizações semanalmente (pip + GitHub Actions + Docker) e
   o CI roda Bandit, Semgrep, CodeQL (security-extended), pip-audit,
   Gitleaks e Trivy a cada push e pull request

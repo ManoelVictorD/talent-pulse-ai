@@ -11,10 +11,31 @@ plotly==6.1.2
 python-dotenv==1.2.4
 requests==2.34.2
 seaborn==0.13.2
-selenium==4.33.0
-streamlit==1.54.0
+selenium==4.35.0
+streamlit==1.67.0
 webdriver-manager==4.0.2
 wordcloud==1.9.6
+
+# Pins diretos de dependências TRANSITIVAS (2026-12-06, pip-audit):
+# sem eles o pip resolve Pillow 12.3.0 (via matplotlib/wordcloud) e
+# urllib3 2.4.0 (via requests/selenium) — ambos com vulnerabilidades
+# HIGH/CRITICAL conhecidas (Pillow: ~40 CVEs/PYSEC, fix 13.0.0;
+# urllib3: PYSEC-2026-199x/417x, fix até 2.8.0). O Trivy fs do CI só
+# vê o manifesto, não a árvore resolvida — o pip-audit é quem trava
+# essas versões. 13.0.0 e 2.8.0 são as últimas versões (2026-12-06)
+# e têm 0 vulns no OSV. O urllib3 2.8.0 só resolve porque o selenium
+# subiu de 4.33.0 para 4.35.0: o 4.33 exigia urllib3~=2.4.0 (só 2.4.x)
+# e o 4.35 aceita urllib3>=2.5.0,<3.0. O 4.35.0 tem 0 vulns no OSV e
+# o coletor só usa APIs estáveis do WebDriver (ChromeOptions,
+# ChromeService, By, WebDriverWait) — sem mudança de API entre 4.33
+# e 4.35. O Pillow 13.0.0 só resolve porque o streamlit subiu de
+# 1.54.0 para 1.67.0: até o 1.66 o streamlit exigia pillow<13 e o
+# 1.67 foi o primeiro a aceitar pillow<14. O 1.67.0 tem 0 vulns no
+# OSV e o dashboard só usa APIs estáveis (cache_data, selectbox,
+# multiselect, pyplot, markdown, set_page_config, container) — sem
+# mudança de API entre 1.54 e 1.67.
+Pillow==13.0.0
+urllib3==2.8.0
 
 # Opcional (desidentificação com Presidio — ver docs/privacidade-lgpd.md):
 # O Presidio é testado no CI num job isolado (presidio, sem selenium)
