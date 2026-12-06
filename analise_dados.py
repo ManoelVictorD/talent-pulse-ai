@@ -3,7 +3,8 @@
 Gera contagens (localização, tecnologias, nível, modalidade) e salva
 quatro gráficos PNG em ``data/`` (paletas ColorBrewer + valor escrito
 em cada barra — a11y) e ``data/resumo_graficos.txt`` com a alternativa
-em texto dos gráficos:
+em texto dos gráficos (total de vagas, o PNG de cada seção e
+percentuais nas distribuições completas):
     - top10_localizacoes.png
     - top10_tecnologias.png
     - nivel_experiencia.png
@@ -123,7 +124,7 @@ def analisar(df: pd.DataFrame) -> dict:
     }
 
 
-def gerar_graficos(resultados: dict) -> None:
+def gerar_graficos(resultados: dict, total_vagas: int | None = None) -> None:
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     sns.set_style("whitegrid")
     plt.rcParams["figure.figsize"] = (12, 7)
@@ -186,31 +187,62 @@ def gerar_graficos(resultados: dict) -> None:
         rotacao=0,
         ordem=ORDEM_MODALIDADES,
     )
-    _salvar_resumo_texto(resultados)
+    _salvar_resumo_texto(resultados, total_vagas)
 
 
-def _salvar_resumo_texto(resultados: dict) -> None:
+def _salvar_resumo_texto(resultados: dict, total_vagas: int | None = None) -> None:
     """Salva ``data/resumo_graficos.txt``: a alternativa em texto dos PNGs.
 
     Um PNG não é lido por leitor de tela — este arquivo reproduz os
-    mesmos números em texto (mesmo padrão do dashboard).
+    mesmos números em texto (mesmo padrão do dashboard). Cada seção
+    diz qual PNG ela reproduz, quantas categorias existem no total
+    (os "top 10" são um recorte) e, nas distribuições completas (nível
+    e modalidade, que somam o total de vagas), o percentual de cada
+    valor — o ouvinte não precisa fazer a conta. Sem o total, o
+    número solto não diz nada: por isso o total de vagas analisadas
+    abre o arquivo.
     """
-    linhas = ["TalentPulse AI — resumo em texto dos gráficos", ""]
-    linhas.append("Top 10 localizações:")
-    for local, total in resultados["localizacao"].head(10).items():
-        linhas.append(f"  - {local}: {int(total)} vagas")
+    total = total_vagas
+    if total is None:
+        # Soma dos níveis = total de vagas (toda vaga tem um nível).
+        total = int(resultados["nivel"].sum())
+    linhas = [
+        "TalentPulse AI — resumo em texto dos gráficos",
+        f"Gerado a partir de {total} vagas processadas. Cada seção "
+        "abaixo reproduz os números de um gráfico PNG em data/ "
+        "(mesmo arquivo, mesma ordem).",
+        "",
+    ]
+
+    def _percentual(valor: int) -> str:
+        if not total:
+            return ""
+        return f" ({100 * valor / total:.1f}%)"
+
+    linhas.append("Top 10 localizações (top10_localizacoes.png) — top 10 de "
+                 f"{len(resultados['localizacao'])} localizações:")
+    for local, total_local in resultados["localizacao"].head(10).items():
+        linhas.append(f"  - {local}: {int(total_local)} vagas")
     linhas.append("")
-    linhas.append("Top 10 tecnologias:")
-    for tech, total in resultados["tecnologias"].most_common(10):
-        linhas.append(f"  - {tech}: {int(total)} vagas")
+    linhas.append("Top 10 tecnologias (top10_tecnologias.png) — top 10 de "
+                 f"{len(resultados['tecnologias'])} tecnologias:")
+    for tech, total_tech in resultados["tecnologias"].most_common(10):
+        linhas.append(f"  - {tech}: {int(total_tech)} vagas")
     linhas.append("")
-    linhas.append("Vagas por nível de experiência:")
-    for nivel, total in resultados["nivel"].items():
-        linhas.append(f"  - {nivel}: {int(total)} vagas")
+    linhas.append("Vagas por nível de experiência (nivel_experiencia.png) — "
+                 f"total: {total} vagas:")
+    for nivel, total_nivel in resultados["nivel"].items():
+        linhas.append(
+            f"  - {nivel}: {int(total_nivel)} vagas{_percentual(int(total_nivel))}"
+        )
     linhas.append("")
-    linhas.append("Vagas por modalidade de trabalho:")
-    for modalidade, total in resultados["modalidade"].items():
-        linhas.append(f"  - {modalidade}: {int(total)} vagas")
+    linhas.append("Vagas por modalidade de trabalho (modalidade_trabalho.png) — "
+                 f"total: {total} vagas:")
+    for modalidade, total_modalidade in resultados["modalidade"].items():
+        linhas.append(
+            f"  - {modalidade}: {int(total_modalidade)} vagas"
+            f"{_percentual(int(total_modalidade))}"
+        )
     caminho = config.DATA_DIR / "resumo_graficos.txt"
     caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
     logger.info("Resumo em texto dos gráficos salvo em '%s'.", caminho)
@@ -255,7 +287,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     resultados = analisar(df_vagas)
-    gerar_graficos(resultados)
+    gerar_graficos(resultados, total_vagas=len(df_vagas))
     logger.info("Análise de dados e visualizações concluídas!")
     if args.show:
         plt.show()

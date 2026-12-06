@@ -1,8 +1,11 @@
 """Testes da desidentificação (LGPD) e da retenção (privacidade.py).
 
 O fallback por regex é testado diretamente (sem dependências); o
-caminho Presidio é testado quando instalado (o CI não o instala — ver
-docs/privacidade-lgpd.md), e a função degrada para o regex sem ele.
+caminho Presidio é testado quando instalado — o job `presidio` do CI
+(`.github/workflows/ci.yml`) instala o Presidio + modelo spaCy num
+ambiente isolado e roda esta suíte inteira lá (ver
+docs/privacidade-lgpd.md). Sem o Presidio, o teste do caminho real é
+pulado e a função degrada para o regex sem ele.
 
 Executar: ``python -m pytest tests/test_privacidade.py -v``
 """

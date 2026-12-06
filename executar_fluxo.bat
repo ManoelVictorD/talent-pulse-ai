@@ -47,6 +47,15 @@ if errorlevel 1 (
 )
 
 echo.
+echo --- Gerando Metricas (metricas.py) ---
+REM Nao-fatal: as metricas sao observabilidade, nao parte do fluxo de
+REM dados — se a geracao falhar, o fluxo ja concluiu. Ver docs/metricas.md.
+python metricas.py --resumo
+if errorlevel 1 (
+    echo AVISO: metricas nao atualizadas (ver log acima).
+)
+
+echo.
 echo --- Fluxo de Trabalho Concluido ---
 echo Para visualizar o dashboard, execute: streamlit run dashboard_app.py
 

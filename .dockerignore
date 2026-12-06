@@ -1,0 +1,21 @@
+# Nada do que é segredo, estado local ou dado coletado vai para a imagem.
+.git
+.github
+.env
+.venv
+venv/
+__pycache__
+.pytest_cache
+*.log
+*.xlsx
+data/
+.streamlit/
+docs/
+tests/
+js/
+dags/
+AUDIT-FIX-REPORT.md
+Dockerfile
+.dockerignore
+executar_fluxo.bat
+executar_fluxo.sh

@@ -167,6 +167,20 @@ DESIDENTIFICAR_DADOS = os.getenv("TALENTPULSE_DESIDENTIFICAR_DADOS", "true").low
 RETENCAO_BRUTO_DIAS = _env_int("TALENTPULSE_RETENCAO_BRUTO_DIAS", 90)
 RETENCAO_PROCESSADO_DIAS = _env_int("TALENTPULSE_RETENCAO_PROCESSADO_DIAS", 365)
 
+# ---------------------------------------------------------------------------
+# Métricas (metricas.py) — Prometheus, formato texto, sem servidor.
+# Ver docs/metricas.md.
+# ---------------------------------------------------------------------------
+# Arquivo .prom do último run (lido pelo node_exporter com
+# --collector.textfile.directory). O histórico vive no Prometheus.
+METRICAS_ARQUIVO = Path(
+    os.getenv("TALENTPULSE_METRICAS_ARQUIVO", "") or (DATA_DIR / "metrics.prom")
+)
+
+# Pushgateway (opcional, vazio = desligado): URL base, ex.:
+# http://localhost:9091 — só usado com `python metricas.py --push`.
+PUSHGATEWAY_URL = os.getenv("TALENTPULSE_PUSHGATEWAY_URL", "")
+
 # Colunas obrigatórias no dataset bruto para o processamento.
 COLUNAS_OBRIGATORIAS_PROCESSAMENTO = [
     "titulo",

@@ -7,6 +7,7 @@ Substitui o agendamento ad hoc por ``executar_fluxo.sh`` / ``.bat``
     coleta (APIs, com scraper como fallback)
         → processamento (limpeza + desidentificação LGPD + retenção)
         → analise (gráficos PNG + resumo em texto)
+        → metricas (data/metrics.prom no formato do Prometheus)
 
 Cada tarefa roda o script correspondente do repositório; o código de
 saída diferente de zero falha a tarefa e dispara 1 retentativa após
@@ -60,7 +61,6 @@ with DAG(
         "scraper do Infojobs como fallback. Salva "
         "``data/vagas_infojobs_brutas.xlsx``.",
     )
-
     processamento = BashOperator(
         task_id="processamento",
         bash_command=(
@@ -80,4 +80,18 @@ with DAG(
         "``data/resumo_graficos.txt`` (alternativa em texto).",
     )
 
-    coleta >> processamento >> analise
+    # Última tarefa: emite data/metrics.prom no formato do Prometheus
+    # (ver metricas.py e docs/metricas.md). O pipeline é batch — não
+    # há servidor para raspar; o arquivo é lido pelo node_exporter
+    # (textfile collector) ou enviado ao Pushgateway com --push.
+    metricas = BashOperator(
+        task_id="metricas",
+        bash_command=(
+            f"cd {REPO_DIR} && {PYTHON_BIN} metricas.py --resumo"
+        ),
+        doc_md="Métricas do último run em ``data/metrics.prom`` "
+        "(total de vagas, por fonte/nível/modalidade, status e "
+        "timestamp) — ver ``docs/metricas.md``.",
+    )
+
+    coleta >> processamento >> analise >> metricas

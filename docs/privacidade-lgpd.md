@@ -37,13 +37,22 @@ Presidio não sobe e o código cai para o fallback — com aviso em log.
 Os marcadores são os mesmos nos dois motores (`<EMAIL>`,
 `<TELEFONE>`, `<CPF>`, `<PESSOA>`).
 
-**Atenção — conflito de dependências (verificado 2026-12-05):**
-`presidio-analyzer` (via `pydantic-core`) precisa de
-`typing_extensions>=4.14` (`Sentinel`), mas o `selenium==4.33.0`
-pinado exige `typing_extensions~=4.13.2`. No mesmo venv, um dos dois
-fica insatisfeito. Por isso o Presidio é opcional e **não** está em
-`requirements.txt`: para usá-lo, crie um venv separado só para o
-processamento (ou suba o Selenium quando houver versão compatível).
+**Sobre a separação do Presidio (verificado 2026-12-06):** o
+Presidio é opcional e **não** está em `requirements.txt` porque é
+pesado (spaCy + modelo NER) — o CI o testa num job isolado
+(`presidio`, em `.github/workflows/ci.yml`), sem o `selenium`, para o
+job de testes principal continuar leve. A separação NÃO é porque a
+instalação conjunta seja impossível: em 2026-12-06 foi verificado ao
+vivo que `presidio-analyzer==2.2.355` + `selenium==4.33.0` resolvem
+juntos no pip (`typing_extensions==4.13.2` + `pydantic-core==2.33.2`)
+e o motor Presidio sobe e desidentifica de verdade no mesmo venv
+(`python privacidade.py --demo`, 11/11 testes de
+`tests/test_privacidade.py` passando, incluindo o caminho real do
+Presidio). A afirmação anterior (2026-12-05) de que o `pydantic-core`
+exigiria `typing_extensions>=4.14` não se reproduz com as versões
+pinadas atuais — corrigido aqui em 2026-12-06. Para usar o Presidio
+localmente, o recomendado continua sendo um venv separado só para o
+processamento (ou o job isolado do CI).
 O motor de desidentificação resolve o modelo spaCy sem tentar baixar
 nada — o `AnalyzerEngine()` padrão tenta baixar `en_core_web_lg`
 (~400 MB) quando ausente e aborta se o download falhar.

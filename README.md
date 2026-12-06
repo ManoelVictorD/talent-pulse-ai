@@ -11,6 +11,9 @@ O dashboard interativo, construído com Streamlit, permite que recrutadores, des
 * **Coleta Automatizada de Dados:** APIs públicas de empregos (Arbeitnow e AI Dev Jobs sem chave; Adzuna com chave gratuita) como fonte principal, com web scraping no Infojobs como fallback — paginação (até 3 páginas por padrão), respeito ao `robots.txt`, User-Agent identificado e pausas aleatórias entre requisições. Ver `docs/fontes-de-dados.md`.
 * **Processamento Inteligente:** Extrai e padroniza dados essenciais como nível de experiência, modalidade de trabalho, tecnologias-chave e localização. Antes de salvar, **desidentifica dados pessoais** dos resumos (LGPD — Presidio quando disponível, fallback por regex) e aplica a política de retenção. Ver `docs/privacidade-lgpd.md`.
 * **Agendamento (Airflow):** DAG diária (`dags/talentpulse_pipeline.py`, 06:00) com `docker-compose.yml` para rodar localmente. Ver `docs/agendamento-airflow.md`.
+* **Docker:** `Dockerfile` multi-stage (base Python slim, usuário não-root) para rodar o dashboard ou o pipeline em container — sem Chrome na imagem (a coleta roda em modo API; ver a seção Docker abaixo).
+* **Métricas (Prometheus):** `metricas.py` emite `data/metrics.prom` no formato do Prometheus a cada run (vagas por fonte/nível/modalidade, status, duração) — batch, sem servidor `/metrics`. Ver `docs/metricas.md`.
+* **Analytics e uptime:** carregador `js/analytics.js` (Plausible/Umami auto-hospedado, desligado por padrão) e monitoramento com Uptime Kuma documentados em `docs/analytics.md` — nada é medido hoje.
 * **Dashboard Interativo (Streamlit):** gráficos com paletas ColorBrewer (à prova de daltonismo), valores escritos nas barras e **alternativa em texto** abaixo de cada gráfico (acessibilidade).
     * **Métricas Dinâmicas:** Resumo de vagas filtradas, média de tecnologias por vaga, etc.
     * **Gráficos Visuais:**
@@ -42,7 +45,10 @@ Infojobs ──▶ coleta_dados.py (fallback) ──▶ data/vagas_infojobs_brut
                                           (PNGs em data/)    (Streamlit)
 
 Agendamento: dags/talentpulse_pipeline.py (Airflow, diário 06:00)
+             — coleta → processamento → análise → metricas
+             (ver docs/metricas.md)
              — executar_fluxo.bat/.sh continuam para uso manual.
+Métricas: metricas.py --resumo → data/metrics.prom (formato Prometheus)
 ```
 
 | Arquivo | Papel |
@@ -52,11 +58,14 @@ Agendamento: dags/talentpulse_pipeline.py (Airflow, diário 06:00)
 | `coleta_dados.py` | Selenium + BeautifulSoup: coleta os cards, visita as páginas de detalhes e salva o Excel bruto. É o fallback quando as APIs não devolvem vagas. |
 | `privacidade.py` | Desidentificação de dados pessoais (Presidio ou regex) + retenção/exclusão (LGPD). |
 | `processamento_dados.py` | Remove duplicatas, normaliza textos, extrai tecnologias, nível e modalidade; desidentifica e aplica retenção antes de salvar. |
-| `analise_dados.py` | Contagens e 4 gráficos PNG em `data/` (`--show` exibe na tela) + `data/resumo_graficos.txt` (alternativa em texto). |
-| `dags/talentpulse_pipeline.py` | DAG do Airflow: coleta → processamento → análise, diária às 06:00. |
+| `analise_dados.py` | Contagens e 4 gráficos PNG em `data/` (`--show` exibe na tela) + `data/resumo_graficos.txt` (alternativa em texto com total, percentuais e o PNG de cada seção). |
+| `metricas.py` | Métricas do último run em `data/metrics.prom` (formato Prometheus) — sem servidor `/metrics`, o pipeline é batch. |
+| `dags/talentpulse_pipeline.py` | DAG do Airflow: coleta → processamento → análise → metricas, diária às 06:00. |
 | `docker-compose.yml` | Airflow local (Postgres + webserver + scheduler). |
+| `Dockerfile` / `.dockerignore` | Imagem do dashboard + pipeline (multi-stage, Python slim, usuário não-root `talentpulse`, sem segredos na imagem). |
+| `js/analytics.js` | Carregador de analytics (Plausible/Umami) com flag — desligado por padrão, inerte sem configuração válida. |
 | `dashboard_app.py` | Dashboard Streamlit com filtros, métricas, gráficos e tabela de vagas. |
-| `executar_fluxo.bat` / `executar_fluxo.sh` | Roda coleta → processamento → análise em sequência, parando no primeiro erro. |
+| `executar_fluxo.bat` / `executar_fluxo.sh` | Roda coleta → processamento → análise → métricas em sequência, parando no primeiro erro (métricas é não-fatal). |
 
 ## 🛠️ Tecnologias e Ferramentas Utilizadas
 
@@ -120,9 +129,49 @@ Siga estas instruções para configurar e executar o TalentPulse AI em sua máqu
     ```
     *Após executar, seu navegador abrirá automaticamente o dashboard em `http://localhost:8501`.*
 
+## 🐳 Docker
+
+A imagem roda o dashboard (padrão) ou o pipeline, sem precisar
+instalar as dependências na máquina — só o Docker. Não é necessário
+Docker para usar o projeto (a seção anterior continua valendo).
+
+```bash
+# Build (multi-stage: builder com as dependências + runtime slim)
+docker build -t talentpulse-ai .
+
+# Dashboard em http://localhost:8501
+# (monte o data/ local: sem o Excel processado, o dashboard abre mas
+# mostra o erro de arquivo não encontrado — gere os dados antes)
+docker run --rm -p 8501:8501 -v "$PWD/data:/app/data" talentpulse-ai
+
+# Pipeline completo no container (coleta → processamento → análise)
+docker run --rm -v "$PWD/data:/app/data" talentpulse-ai \
+  sh -c "python coleta_dados.py && python processamento_dados.py && python analise_dados.py"
+
+# Com variáveis de ambiente (a chave da Adzuna, por exemplo)
+docker run --rm -p 8501:8501 --env-file .env -v "$PWD/data:/app/data" talentpulse-ai
+```
+
+* **Segurança:** base `python:3.11.13-slim-bookworm` fixada por tag e
+  digest, usuário não-root `talentpulse` (uid 10001), sem segredos na
+  imagem (`.env` e `data/` estão no `.dockerignore` — as chaves entram
+  por `--env-file` em runtime). `HEALTHCHECK` no endpoint
+  `/_stcore/health` do Streamlit.
+* **Limitação — sem Chrome na imagem:** o fallback de scraping
+  (Selenium) precisa de Chrome, que não está instalado (a imagem
+  ficaria muito maior). Dentro do container, a coleta roda em modo
+  API (o padrão); se as APIs não devolverem vagas, o scraper falha
+  sem Chrome em vez de coletar. Para coletar via Infojobs, rode
+  `coleta_dados.py` fora do container. Ver o cabeçalho do
+  `Dockerfile` e `docs/fontes-de-dados.md`.
+
 ## 🤝 Contribuições
 
-Contribuições são bem-vindas! Se você tiver sugestões, melhorias ou encontrar bugs, sinta-se à vontade para abrir uma *issue* ou enviar um *pull request*.
+Contribuições são bem-vindas! Leia o [CONTRIBUTING.md](CONTRIBUTING.md)
+antes de abrir uma *issue* ou enviar um *pull request* — ele cobre as
+regras de coleta educada (`robots.txt`, delays), privacidade (LGPD),
+acessibilidade dos gráficos e o fluxo de PR. O histórico de mudanças
+está no [CHANGELOG.md](CHANGELOG.md).
 
 ## 📄 Licença
 

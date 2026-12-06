@@ -31,5 +31,11 @@ echo "--- Iniciando a Análise de Dados (analise_dados.py) ---"
 python analise_dados.py
 
 echo
+echo "--- Gerando Métricas (metricas.py) ---"
+# Não-fatal: as métricas são observabilidade, não parte do fluxo de
+# dados — se a geração falhar, o fluxo já concluiu. Ver docs/metricas.md.
+python metricas.py --resumo || echo "AVISO: métricas não atualizadas (ver log acima)."
+
+echo
 echo "--- Fluxo de Trabalho Concluído ---"
 echo "Para visualizar o dashboard, execute: streamlit run dashboard_app.py"
