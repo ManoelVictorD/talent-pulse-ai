@@ -107,24 +107,21 @@ def test_pushgateway_http_remoto_recusado():
 
 
 def test_pushgateway_http_localhost_e_https_aceitos(monkeypatch):
-    import urllib.request
+    import requests
 
     chamadas = []
 
     class _Resposta:
-        status = 202
+        status_code = 202
 
-        def __enter__(self):
-            return self
+        def raise_for_status(self):
+            return None
 
-        def __exit__(self, *args):
-            return False
-
-    def _urlopen_fake(requisicao, timeout=10):
-        chamadas.append(requisicao.full_url)
+    def _put_fake(url, **kwargs):
+        chamadas.append(url)
         return _Resposta()
 
-    monkeypatch.setattr(urllib.request, "urlopen", _urlopen_fake)
+    monkeypatch.setattr(requests, "put", _put_fake)
     m = metricas.Metricas()
     m.definir("talentpulse_vagas_processadas", "Vagas.", 1)
     metricas.enviar_pushgateway(m, "http://localhost:9091")

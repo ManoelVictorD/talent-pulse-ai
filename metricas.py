@@ -34,9 +34,9 @@ import argparse
 import os
 import sys
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
+
+import requests
 
 import config
 
@@ -217,23 +217,26 @@ def enviar_pushgateway(metricas: Metricas, url: str, job: str = "talentpulse") -
             f"{partes.hostname!r} (use https:// para hosts remotos)."
         )
     destino = url.rstrip("/") + f"/metrics/job/{job}"
-    requisicao = urllib.request.Request(
-        destino,
-        data=metricas.renderizar().encode("utf-8"),
-        method="PUT",
-        headers={"Content-Type": "text/plain; version=0.0.4; charset=utf-8"},
-    )
+    # requests em vez de urllib: a URL é dinâmica (vem do .env do
+    # operador) e o urllib aceita esquema file:// — o Semgrep sinaliza
+    # o urlopen dinâmico (dynamic-urllib-use-detected). O requests só
+    # fala http/https, e o esquema já foi validado acima; o PUT com
+    # raise_for_status() preserva o comportamento anterior (status de
+    # erro vira exceção, registrada e re-lançada).
     try:
-        # A URL é do operador (.env) com esquema validado para http/https
-        # acima; não há entrada externa nem file:// — ver a diretiva B310
-        # na linha do urlopen.
-        with urllib.request.urlopen(requisicao, timeout=10) as resposta:  # nosec B310  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected
-            logger.info(
-                "Métricas enviadas ao Pushgateway (%s): HTTP %s.",
-                destino,
-                resposta.status,
-            )
-    except urllib.error.URLError as exc:
+        resposta = requests.put(
+            destino,
+            data=metricas.renderizar().encode("utf-8"),
+            headers={"Content-Type": "text/plain; version=0.0.4; charset=utf-8"},
+            timeout=10,
+        )
+        resposta.raise_for_status()
+        logger.info(
+            "Métricas enviadas ao Pushgateway (%s): HTTP %s.",
+            destino,
+            resposta.status_code,
+        )
+    except requests.RequestException as exc:
         logger.error("Pushgateway inacessível (%s): %s", destino, exc)
         raise
 
@@ -327,7 +330,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             try:
                 enviar_pushgateway(metricas, url)
-            except urllib.error.URLError:
+            except requests.RequestException:
                 return 1
     return 0
 

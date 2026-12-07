@@ -344,8 +344,11 @@ pertinentes + §3) e correções aplicadas:
   CI vermelho em 2 jobs — `Testes` (mesmo conflito de versões
   lock × ci-tools do bot — `ResolutionImpossible`) e `Semgrep` (3
   achados `dependabot-missing-cooldown` + 1
-  `dynamic-urllib-use-detected` em `metricas.py:230`, falso positivo:
-  a URL vem do `.env` do operador com esquema validado para
-  http/https antes do `urlopen` — suprimido com `# nosemgrep` e
-  justificativa no código). Correções: instalação dividida em dois
+  `dynamic-urllib-use-detected` em `metricas.py:230` — o envio ao
+  Pushgateway usava `urllib.request.urlopen` com URL dinâmica. Em
+  vez de suprimir, o envio foi reescrito com `requests.put` (a
+  própria recomendação da regra; `requests` já era dependência
+  direta): o requests só fala http/https, e o esquema continua
+  validado antes do PUT. O teste de Pushgateway passou a mockar
+  `requests.put`. Correções: instalação dividida em dois
   comandos e `cooldown: default-days: 7` em cada ecossistema.
