@@ -227,7 +227,7 @@ def enviar_pushgateway(metricas: Metricas, url: str, job: str = "talentpulse") -
         # A URL é do operador (.env) com esquema validado para http/https
         # acima; não há entrada externa nem file:// — ver a diretiva B310
         # na linha do urlopen.
-        with urllib.request.urlopen(requisicao, timeout=10) as resposta:  # nosec B310
+        with urllib.request.urlopen(requisicao, timeout=10) as resposta:  # nosec B310  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected
             logger.info(
                 "Métricas enviadas ao Pushgateway (%s): HTTP %s.",
                 destino,

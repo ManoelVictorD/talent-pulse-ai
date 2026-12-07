@@ -340,3 +340,12 @@ pertinentes + §3) e correções aplicadas:
   `persist-credentials: false`) corrigido; `archived-uses`
   (semgrep-action) corrigido pela migração acima. Após as
   correções, nova execução: 0 achados.
+- **Acompanhamento 2026-12-07 (mesmo dia)**: o primeiro push deixou o
+  CI vermelho em 2 jobs — `Testes` (mesmo conflito de versões
+  lock × ci-tools do bot — `ResolutionImpossible`) e `Semgrep` (3
+  achados `dependabot-missing-cooldown` + 1
+  `dynamic-urllib-use-detected` em `metricas.py:230`, falso positivo:
+  a URL vem do `.env` do operador com esquema validado para
+  http/https antes do `urlopen` — suprimido com `# nosemgrep` e
+  justificativa no código). Correções: instalação dividida em dois
+  comandos e `cooldown: default-days: 7` em cada ecossistema.
