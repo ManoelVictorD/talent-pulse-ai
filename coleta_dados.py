@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ipaddress
 import random
+import socket
 import sys
 import time
 import urllib.parse
@@ -133,10 +134,22 @@ def _link_detalhe_permitido(link: str) -> bool:
         return False
     if partes.scheme != "https" or not partes.hostname:
         return False
+    host = partes.hostname.rstrip(".")
     try:
-        ip = ipaddress.ip_address(partes.hostname)
+        ip = ipaddress.ip_address(host)
     except ValueError:
-        return True  # nome de host: site público, sem IP para checar
+        # Codificações alternativas de IP (teste adversário A21,
+        # 2026-12-07): "2130706433", "0x7f000001", "0177.0.0.1" e
+        # "127.1" são 127.0.0.1 para o navegador (e para o Chrome do
+        # Selenium), mas o ``ipaddress`` não os reconhece como IP —
+        # passavam como "nome de host" e o link era visitado. O
+        # ``inet_aton`` entende decimal, hexadecimal (0x) e octal (0),
+        # então normaliza antes de checar.
+        try:
+            normalizado = socket.inet_ntoa(socket.inet_aton(host))
+        except (OSError, ValueError):
+            return True  # nome de host de verdade: site público
+        ip = ipaddress.ip_address(normalizado)
     return not (
         ip.is_private
         or ip.is_loopback
@@ -408,7 +421,12 @@ def main() -> int:
     # assim o processamento recebe um arquivo válido e explica o problema.
     df_vagas = pd.DataFrame(dados_vagas, columns=config.COLUNAS_BRUTAS)
     logger.info("Dados coletados (amostra):\n%s", df_vagas.head().to_string())
-    df_vagas.to_excel(config.ARQUIVO_BRUTO, index=False)
+    # Gravação segura (CWE-1236): título de vaga começando com "=" não
+    # pode virar fórmula viva no Excel do operador — ver
+    # processamento_dados.salvar_excel_seguro.
+    from processamento_dados import salvar_excel_seguro
+
+    salvar_excel_seguro(df_vagas, config.ARQUIVO_BRUTO)
     logger.info(
         "Dados brutos salvos em '%s' (formato Excel nativo).", config.ARQUIVO_BRUTO
     )

@@ -29,9 +29,11 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.11"
+          python-version: "3.12"
       # Os testes importam os módulos reais do repositório, que importam
       # pandas / python-dotenv / beautifulsoup4 / openpyxl — por isso o
       # CI instala requirements.txt (e não só o pytest). Selenium,
@@ -40,8 +42,7 @@ jobs:
       - name: Instalar dependências
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pytest
+          pip install --require-hashes -r requirements.lock -r requirements-ci.txt
       - name: Rodar suíte de fumaça
         run: python -m pytest tests/ -v
 
@@ -52,11 +53,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.11"
+          python-version: "3.12"
       - name: Instalar Bandit
-        run: pip install bandit
+        run: pip install --require-hashes -r requirements-ci.txt
       # -ll: só falhas de severidade média ou alta quebram o build.
       # Hoje: 0 médias/altas. As 4 de severidade baixa são falsos
       # positivos documentados (random.uniform para os delays educados
@@ -71,11 +74,14 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    container:
+      image: semgrep/semgrep@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: semgrep/semgrep-action@713efdd345f3035192eaa63f56867b88e63e4e5d # v1
         with:
-          config: auto
+          persist-credentials: false
+      - name: Semgrep
+        run: semgrep scan --config auto --error .
 
   codeql:
     name: CodeQL (Python)
@@ -85,6 +91,8 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           languages: python
@@ -101,11 +109,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.11"
+          python-version: "3.12"
       - name: Instalar o pip-audit
-        run: pip install pip-audit
+        run: pip install --require-hashes -r requirements-ci.txt
       # Bloqueante em qualquer vulnerabilidade conhecida no
       # requirements.txt. O pip-audit (2.x) NÃO tem filtro por
       # severidade (--severity/--fail-on não existem — verificado em
@@ -126,6 +136,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -137,6 +148,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       # Varredura da IMAGEM construída (pente fino final 2026-12-06):
       # o scan de imagem é superconjunto do scan fs — cobre o venv
       # (mesmas dependências do requirements.txt, que o pip-audit já
@@ -145,7 +158,7 @@ jobs:
       - name: Build image
         run: docker build -t talent-pulse-ai:ci .
       - name: Trivy — varredura da imagem Docker
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: talent-pulse-ai:ci
           format: table
@@ -160,10 +173,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Build image
         run: docker build -t talent-pulse-ai:ci .
       - name: Generate SBOM (CycloneDX)
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: talent-pulse-ai:ci
           format: cyclonedx
@@ -181,9 +196,11 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.11"
+          python-version: "3.12"
       # Job ISOLADO: instala só o necessário para a verificação do
       # Presidio — sem requirements.txt (sem selenium). O Presidio é
       # opcional e pesado (spaCy + modelo NER); o job de testes
@@ -199,7 +216,7 @@ jobs:
       - name: Instalar Presidio + modelo spaCy
         run: |
           python -m pip install --upgrade pip
-          pip install pandas python-dotenv presidio-analyzer==2.2.355 presidio-anonymizer==2.2.355 pytest
+          pip install --require-hashes -r requirements-presidio.txt
           python -m spacy download en_core_web_sm
       # --demo prova que o motor Presidio sobe (modelo spaCy presente)
       # e desidentifica e-mail, telefone, CPF e nome; a suíte de
@@ -210,3 +227,29 @@ jobs:
           python privacidade.py --demo
           python -m pytest tests/test_privacidade.py -v
 
+  # ---------------------------------------------------------------------------
+  # Verificar actions.lock — o lockfile trava cada action pelo SHA do
+  # commit (A34, baseline v2.3). Se um workflow mudar de action/versão
+  # sem regenerar o lockfile, este job falha e o push não passa.
+  # Geração: python3 gen_actions_lock.py <repo> --out .github/workflows/actions.lock
+  # ---------------------------------------------------------------------------
+  lockfile:
+    name: Verificar actions.lock
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install gh-actions-lock
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh extension install github/gh-actions-lock --pin v0.5.1
+
+      - name: Verify actions.lock
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh actions-lock --verify

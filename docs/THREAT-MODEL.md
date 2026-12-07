@@ -296,3 +296,47 @@ pertinentes + §3) e correções aplicadas:
   CI + os alertas do GitHub (Dependabot, secret scanning, code
   scanning); o Uptime Kuma segue documentado, não instalado
   (RA-6).
+
+## 11. Correção da auditoria de baseline v2.3 — 2026-12-07
+
+- **A32 (Python 3.11 → 3.12)**: `python-version: "3.12"` no CI;
+  Dockerfile nas duas etapas para
+  `python:3.12.16-slim-bookworm@sha256:44cf1793...` (3.12.16 é o
+  último patch da série, EOL 2028-10-31) e `python3.11` → `python3.12`
+  nos caminhos de remoção. O `pip`/`setuptools`/`wheel` do build
+  passam a ser fixados por versão exata.
+- **PinnedDependencies / pip sem hash**: `requirements.txt`
+  continua sendo a entrada curada (versionada com `==`), mas a
+  instalação passa a usar `requirements.lock` (gerado por
+  `pip-compile --generate-hashes`, 59 pacotes) com
+  `pip install --require-hashes`. As ferramentas de CI (`bandit`,
+  `pip-audit`, `pytest`, `presidio-analyzer`, `presidio-anonymizer`)
+  passam a ser instaladas de `requirements-ci.txt`, também com
+  hashes. O lockfile é regenerado quando o `requirements.txt` muda
+  (comando no cabeçalho do arquivo).
+- **Semgrep (action arquivada)**: o job migrou de
+  `semgrep/semgrep-action@713efdd...` (repositório arquivado) para
+  o container oficial `semgrep/semgrep@sha256:0c8dfa7a...`
+  (`semgrep scan --config auto --error`), mesmo padrão do facial.
+- **A34 (`actions.lock`)**: `.github/workflows/actions.lock` gerado
+  + job `lockfile` no CI (`gh actions-lock --verify`, bloqueante).
+- **A21 (teste adversário)**: `docs/TESTE-ADVERSARIO.md` + testes
+  executáveis em `tests/test_adversario.py` (47 testes). Três
+  vetores encontraram falha real e foram corrigidos antes do push:
+  bypass de SSRF por codificação alternativa de IP
+  (`2130706433`, `0x7f000001`, `0177.0.0.1`, `127.1`,
+  `3232235521`...); `coletar_arbeitnow` caindo com `AttributeError`
+  em item não-dicionário; e injeção de fórmula no `.xlsx`
+  (`=2+2` gravado como `<f>2+2</f>` — verificado no XML) — corrigida
+  com `salvar_excel_seguro()` nos 3 pontos de gravação (ver
+  `docs/TESTE-ADVERSARIO.md`).
+- **A26 (plano de incidente)**: `docs/INCIDENT-RESPONSE.md`.
+- **A25 (SBOM)**: já existia (Trivy, imagem CycloneDX) — mantido.
+- **THREAT-MODEL.md**: este documento passa a ser o canônico
+  (antes era `docs/threat-model.md`, minúsculo — a auditoria não o
+  encontrou pelo nome). O arquivo minúsculo foi removido para não
+  haver duas fontes que divergem.
+- **zizmor (A34)**: `artipacked` (10 ocorrências — checkouts sem
+  `persist-credentials: false`) corrigido; `archived-uses`
+  (semgrep-action) corrigido pela migração acima. Após as
+  correções, nova execução: 0 achados.

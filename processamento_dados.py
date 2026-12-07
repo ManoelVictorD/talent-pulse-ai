@@ -264,6 +264,42 @@ def extrair_modalidade_trabalho(titulo, resumo_limpo, localizacao) -> str:
     return "Não Especificada"
 
 
+def salvar_excel_seguro(df: pd.DataFrame, caminho) -> None:
+    """Grava o DataFrame em .xlsx sem deixar fórmula viva (CWE-1236).
+
+    O ``to_excel`` do pandas/openpyxl grava uma string que começa com
+    ``=`` como FÓRMULA (``<f>`` no XML) — e o Excel a executa quando o
+    operador abre o arquivo. Um título de vaga ``=HYPERLINK(...)`` ou
+    ``=CMD(...)`` viraria código executado na máquina de quem abre o
+    dataset. A correção é no sink (na gravação), sem alterar o dado:
+    as células-fórmula são reescritas como texto (``inlineStr`` com
+    ``quotePrefix``) e a releitura com ``pd.read_excel`` devolve o
+    valor original, byte a byte (verificado no teste adversário).
+    """
+    df.to_excel(caminho, index=False)
+    from openpyxl import load_workbook
+
+    wb = load_workbook(caminho)
+    neutralizadas = 0
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for cell in row:
+                if cell.data_type == "f":
+                    texto = cell.value  # o openpyxl devolve com o "=" inicial
+                    cell.value = texto
+                    cell.data_type = "s"
+                    cell.quotePrefix = True
+                    neutralizadas += 1
+    if neutralizadas:
+        wb.save(caminho)
+        logger.info(
+            "Excel seguro: %d célula(s) com '=' inicial neutralizada(s) "
+            "como texto em '%s'.",
+            neutralizadas,
+            caminho,
+        )
+
+
 def validar_colunas(df: pd.DataFrame, obrigatorias: list[str], origem: str) -> None:
     ausentes = [c for c in obrigatorias if c not in df.columns]
     if ausentes:
@@ -351,7 +387,7 @@ def main() -> int:
         )
 
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    df_vagas_limpo.to_excel(arquivo_saida, index=False)
+    salvar_excel_seguro(df_vagas_limpo, arquivo_saida)
     logger.info("Dados processados e limpos salvos em '%s'.", arquivo_saida)
     logger.info("Processamento concluído com sucesso!")
     return 0

@@ -197,6 +197,16 @@ def coletar_arbeitnow(
         if not itens:
             break
         for item in itens:
+            # Teste adversário (A21, 2026-12-07): a API pode devolver
+            # item que não é dict (null, string) — sem este guarda, o
+            # ``item.get`` abaixo levantava AttributeError e derrubava
+            # a coleta inteira por causa de um item malformado.
+            if not isinstance(item, dict):
+                logger.warning(
+                    "Arbeitnow: item inválido ignorado (tipo %s).",
+                    type(item).__name__,
+                )
+                continue
             titulo = _texto(item.get("title"))
             descricao = _limpar_html(item.get("description"))
             if not _arbeitnow_e_relevante(titulo, descricao):
@@ -409,7 +419,10 @@ def main() -> int:
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     vagas = coletar_vagas_api()
     df = pd.DataFrame(vagas, columns=config.COLUNAS_BRUTAS)
-    df.to_excel(config.ARQUIVO_BRUTO, index=False)
+    # Gravação segura (CWE-1236): ver processamento_dados.salvar_excel_seguro.
+    from processamento_dados import salvar_excel_seguro
+
+    salvar_excel_seguro(df, config.ARQUIVO_BRUTO)
     logger.info(
         "Dados brutos (APIs) salvos em '%s'. Total: %d vagas.",
         config.ARQUIVO_BRUTO,
