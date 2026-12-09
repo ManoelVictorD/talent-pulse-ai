@@ -20,7 +20,8 @@
 # - Base fixada por tag E digest (python:3.12.16-slim-bookworm): builds
 #   reproduzíveis; um digest diferente falha em vez de trocar a base
 #   silenciosamente. O stage final roda `apt-get upgrade` (security
-#   updates do bookworm) e atualiza setuptools/wheel da base.
+#   updates do bookworm) e atualiza pip/setuptools/wheel da base a
+#   partir de requirements-bootstrap.txt (hashes, --require-hashes).
 # - O app roda como usuário não-root (`talentpulse`, uid 10001).
 # - O SBOM do pip (`pip/_vendor/bom.cdx.json`) é removido no build: o
 #   pip recente lista ali o setuptools 70.3.0 (dependência de build do
@@ -63,11 +64,16 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends gcc \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt requirements.lock .
+COPY requirements.txt requirements.lock requirements-bootstrap.txt .
 # Remove o SBOM do pip (`pip/_vendor/bom.cdx.json`, CycloneDX): ver o
 # comentário no cabeçalho (falso positivo CVE-2025-47273 no Trivy).
+# O upgrade de pip/setuptools/wheel usa requirements-bootstrap.txt com
+# --require-hashes: o Scorecard (PinnedDependenciesID) marca qualquer
+# `pip install` sem hash no Dockerfile (alertas #29/#31, 09/12/2026) —
+# o pipx não é avaliado pelo check, mas aqui é pip mesmo, então o pin
+# por hash é obrigatório.
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --upgrade pip setuptools==84.2.1 wheel==0.48.0 \
+    && /opt/venv/bin/pip install --require-hashes -r requirements-bootstrap.txt \
     && /opt/venv/bin/pip install --require-hashes -r requirements.lock \
     && rm -f /opt/venv/lib/python3.12/site-packages/pip/_vendor/bom.cdx.json
 
@@ -87,14 +93,19 @@ WORKDIR /app
 
 # Atualiza os pacotes Debian da base (a imagem fixada por digest traz
 # versões com CVEs já corrigidos no bookworm-security) e as cópias de
-# setuptools/wheel da imagem base (/usr/local). O venv copiado do
-# builder já vem com as versões pinadas de requirements.txt. Remove
-# ainda o SBOM do pip da base (`bom.cdx.json`, ver comentário no stage
-# builder). Tudo como root, antes do USER talentpulse.
+# pip/setuptools/wheel da imagem base (/usr/local), a partir de
+# requirements-bootstrap.txt com --require-hashes (mesmo motivo do
+# stage builder: `pip install` sem hash é marcado pelo Scorecard).
+# O venv copiado do builder já vem com as versões pinadas de
+# requirements.txt. Remove ainda o SBOM do pip da base (`bom.cdx.json`,
+# ver comentário no stage builder). Tudo como root, antes do USER
+# talentpulse.
+COPY requirements-bootstrap.txt /tmp/requirements-bootstrap.txt
 RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir --upgrade setuptools==84.2.1 wheel==0.48.0 \
+    && pip install --no-cache-dir --require-hashes -r /tmp/requirements-bootstrap.txt \
+    && rm -f /tmp/requirements-bootstrap.txt \
     && rm -f /usr/local/lib/python3.12/site-packages/pip/_vendor/bom.cdx.json
 
 # Usuário não-root (uid fixo, sem shell de login).
@@ -127,3 +138,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
 # dashboard abre mas mostra o erro de arquivo não encontrado — gere os
 # dados antes com o pipeline (ver o cabeçalho) ou monte o data/ local.
 CMD ["streamlit", "run", "dashboard_app.py"]
+

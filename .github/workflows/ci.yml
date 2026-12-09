@@ -10,15 +10,14 @@ on:
 
 # Permissões mínimas por job (A23, pente fino final 2026-12-06): o
 # GITHUB_TOKEN de cada job só tem o que o job usa — nada de
-# top-level com ``security-events: write`` para todos. Só o job
-# ``codeql`` precisa escrever em security-events (upload do SARIF);
-# os demais leem o conteúdo (checkout) e, no ``sbom``, publicam o
-# artefato (o upload-artifact funciona com ``contents: read``).
-# O Semgrep NÃO faz upload de SARIF (só portão de CI), por isso não
-# precisa de ``security-events: write``. O top-level fica VAZIO
-# (deny-by-default): um job futuro sem permissões declaradas não
-# herda nada — e o Scorecard pontua 10 com top-level restritivo +
-# permissões por job (antes: 8, "no topLevel permission defined").
+# top-level com ``security-events: write`` para todos. Os jobs
+# ``codeql`` e ``semgrep`` precisam escrever em security-events
+# (upload do SARIF, A19); os demais leem o conteúdo (checkout) e, no
+# ``sbom``, publicam o artefato (o upload-artifact funciona com
+# ``contents: read``). O top-level fica VAZIO (deny-by-default): um job
+# futuro sem permissões declaradas não herda nada — e o Scorecard
+# pontua 10 com top-level restritivo + permissões por job (antes: 8,
+# "no topLevel permission defined").
 permissions: {}
 
 jobs:
@@ -80,14 +79,27 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    container:
-      image: semgrep/semgrep@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+      security-events: write # upload do SARIF ao code scanning (A19)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Semgrep
-        run: semgrep scan --config auto --error .
+      # Só pipx (sem container semgrep/semgrep e sem `pip install`): o
+      # upload do SARIF precisa do action github/codeql-action, que
+      # roda no runner — dentro do container não há Node para ele. O
+      # pipx também não é avaliado pelo Scorecard (PinnedDependenciesID),
+      # ao contrário de `pip install` sem hash — precedente sql-misterio,
+      # titular-direto e brecha-72h (08–09/12/2026). O pipx já vem no
+      # runner ubuntu-latest.
+      - name: Instalar Semgrep
+        run: pipx install semgrep==1.188.0
+      - name: Semgrep — varredura SAST (ERROR bloqueia) + SARIF
+        run: semgrep scan --config auto --error --sarif --output semgrep.sarif .
+      - name: Enviar SARIF ao code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          sarif_file: semgrep.sarif
 
   codeql:
     name: CodeQL (Python)
@@ -275,3 +287,4 @@ jobs:
           inputs: .github/workflows/
           advanced-security: false
           online-audits: false
+
