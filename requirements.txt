@@ -12,7 +12,7 @@ python-dotenv==1.2.4
 requests==2.34.2
 seaborn==0.13.2
 selenium==4.35.0
-streamlit==1.67.0
+streamlit==1.68.0
 webdriver-manager==4.0.2
 wordcloud==1.9.6
 
