@@ -10,22 +10,27 @@
 # repo é público e o valor foi descartado (nunca reutilizar). O
 # "APP_KEY" vazio nunca foi uma chave real. Como o Gitleaks escaneia
 # o histórico completo (--log-opts=-1) e o histórico do main não é
-# reescrito, os dois fingerprints abaixo são liberados para que o
+# reescrito, o commit 7b9ba6d abaixo é liberado para que o
 # Gitleaks não falhe para sempre no commit antigo. Qualquer NOVA
 # ocorrência de segredo continua falhando o CI.
 #
-# NÃO adicionar novos fingerprints aqui sem justificar — um segredo
+# NÃO adicionar novos commits aqui sem justificar — um segredo
 # novo deve ser removido da árvore E rotacionado, não liberado.
+#
+# Formato (Gitleaks >= 8.28): o campo legado "fingerprints" foi
+# removido do Gitleaks — a allowlist por commit é a forma mais
+# restritiva disponível: suprime só achados naquele commit, não
+# por fingerprint global.
 
 [extend]
 useDefault = true
 
 [allowlist]
-fingerprints = [
-  # docker-compose.yml:26 — chave Fernet de dev, removida da árvore.
-  "7b9ba6da46ce39068a8b516bb478880940c8315d:docker-compose.yml:generic-api-key:26",
-  # docs/fontes-de-dados.md:59 — linha vazia "APP_KEY=", sem valor real.
-  "7b9ba6da46ce39068a8b516bb478880940c8315d:docs/fontes-de-dados.md:generic-api-key:59",
+commits = [
+  # 7b9ba6d — docker-compose.yml:26 (chave Fernet de dev) e
+  # docs/fontes-de-dados.md:59 (linha vazia "APP_KEY="), ambos
+  # removidos da árvore no commit seguinte.
+  "7b9ba6da46ce39068a8b516bb478880940c8315d",
 ]
 
 [[rules]]
@@ -45,3 +50,4 @@ id = "mercadopago-test-token"
 description = "Mercado Pago access token de teste (TEST-...)"
 regex = '''TEST-[0-9]+-[0-9]+-[A-Za-z0-9_-]{16,}'''
 keywords = ["TEST-"]
+
