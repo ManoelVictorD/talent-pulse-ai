@@ -17,6 +17,9 @@
 # NÃO adicionar novos fingerprints aqui sem justificar — um segredo
 # novo deve ser removido da árvore E rotacionado, não liberado.
 
+[extend]
+useDefault = true
+
 [allowlist]
 fingerprints = [
   # docker-compose.yml:26 — chave Fernet de dev, removida da árvore.
@@ -24,3 +27,21 @@ fingerprints = [
   # docs/fontes-de-dados.md:59 — linha vazia "APP_KEY=", sem valor real.
   "7b9ba6da46ce39068a8b516bb478880940c8315d:docs/fontes-de-dados.md:generic-api-key:59",
 ]
+
+[[rules]]
+id = "supabase-service-role-key"
+description = "Supabase service_role key (formato sbp_ + 40 caracteres ou mais) — dá acesso total ao banco, nunca vai para o código"
+regex = '''sbp_[A-Za-z0-9]{40,}'''
+keywords = ["sbp_"]
+
+[[rules]]
+id = "mercadopago-access-token"
+description = "Mercado Pago access token de produção (APP_USR-...)"
+regex = '''APP_USR-[0-9]+-[0-9]+-[A-Za-z0-9_-]{16,}'''
+keywords = ["APP_USR-"]
+
+[[rules]]
+id = "mercadopago-test-token"
+description = "Mercado Pago access token de teste (TEST-...)"
+regex = '''TEST-[0-9]+-[0-9]+-[A-Za-z0-9_-]{16,}'''
+keywords = ["TEST-"]
