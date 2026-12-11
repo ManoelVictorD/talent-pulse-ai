@@ -352,3 +352,8 @@ pertinentes + §3) e correções aplicadas:
   validado antes do PUT. O teste de Pushgateway passou a mockar
   `requests.put`. Correções: instalação dividida em dois
   comandos e `cooldown: default-days: 7` em cada ecossistema.
+
+## Canary token — tripwire de detecção (A49, plantada 11/12/2026)
+
+- **URL:** https://canarytokens.com/static/images/jw9knr94xk78b9qb63hmo2mus/contact.php (tipo URL, nunca credencial)
+- **Alerta:** victorduarterabelo@gmail.com — se a URL for acessada, um alerta vai para o e-mail de monitoramento.
