@@ -48,9 +48,11 @@ neste documento.
   gratuitas, via `.env` — sem elas a fonte é pulada, nunca é erro).
   Não há login, token ou senha no projeto. As demais variáveis de
   ambiente são parâmetros operacionais — ver `.env.example`.
-- **Python 3.11+ / 13 dependências diretas pinadas** (`requirements.txt`):
-  Selenium, Streamlit, pandas, BeautifulSoup, matplotlib, seaborn, plotly,
-  wordcloud, openpyxl, numpy, python-dotenv, webdriver-manager, requests.
+- **Python 3.11+ / 12 dependências diretas pinadas** (`requirements.txt`,
+  pins idênticos aos do `requirements.lock` que o CI testa e o Docker
+  embarca): Selenium, Streamlit, pandas, BeautifulSoup, matplotlib,
+  seaborn, plotly, wordcloud, openpyxl, numpy, python-dotenv, requests
+  (+ Pillow/urllib3 pinados como transitivas).
   O Presidio é opcional (ver `docs/privacidade-lgpd.md`).
 - **Agendamento:** DAG diária do Airflow (06:00, America/Sao_Paulo);
   `executar_fluxo.*` continua para uso manual. Ver
@@ -121,8 +123,10 @@ Princípios que o desenho segue:
   um `RobotFileParser`; cada URL (lista e detalhe) é checada com
   `can_fetch("*", url)` antes do acesso.
 - `criar_driver()`: Chrome headless (`--headless=new` por padrão),
-  User-Agent identificado, janela 1920×1080, `--no-sandbox`;
-  o driver é gerenciado por `webdriver-manager`.
+  User-Agent identificado, janela 1920×1080; sandbox ligado, exceto
+  como root ou com `TALENTPULSE_CHROME_NO_SANDBOX=true`. O driver é
+  pinado via `TALENTPULSE_CHROMEDRIVER_PATH` ou resolvido pelo
+  Selenium Manager **offline** (sem download em runtime).
 - `coletar()`: loop de paginação seguindo o link "Próxima" (`rel="next"` e
   fallbacks por XPath), limitado por `MAX_PAGINAS`. Aguarda os cards com
   `WebDriverWait` (até 20 s por `js_rowCard`); se expirar, tenta fechar o
@@ -345,7 +349,7 @@ Princípios que o desenho segue:
   Git), sem publicação, compartilhamento ou envio a terceiros. Não há
   tratamento de dado pessoal sensível (a LGPD, art. 11, trata dados
   biométricos/saúde/etc. — fora do escopo deste projeto). Ver `SECURITY.md`.
-- **Dependências:** 13 dependências diretas pinadas; Dependabot semanal e
+- **Dependências:** 12 dependências diretas pinadas (+2 transitivas); Dependabot semanal e
   varredura com Bandit, Semgrep, CodeQL e Gitleaks no CI
   (`.github/workflows/ci.yml`).
 

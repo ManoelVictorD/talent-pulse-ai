@@ -9,6 +9,8 @@ from datetime import datetime
 import plotly.express as px # ### NOVO: Importa Plotly Express para gráficos interativos
 from wordcloud import WordCloud # Para a nuvem de palavras
 
+import urllib.parse
+
 import config
 from lucide_icons import icone  # P2: ícones Lucide (SVG bruto) no lugar de emoji
 
@@ -150,15 +152,63 @@ PALETA_SEQUENCIAL = "Blues"
 PALETA_HEATMAP = "YlGnBu"  # já era ColorBrewer sequencial
 
 
+_CARACTERES_MARKDOWN = "\\`*_{}[]()#+-.!|<>"
+
+
+def escapar_markdown(texto) -> str:
+    """Escapa texto externo para interpolação segura em st.markdown.
+
+    Rótulos vêm da API/scraping (localização, tecnologia): sem
+    escape, ``[x](https://evil)`` / ``![x](https://evil/img)`` num
+    nome de localização viraria link/imagem externa no dashboard
+    (auditoria 13/12). Escapa os caracteres com significado em
+    Markdown, incluindo ``<``/``>`` (HTML embutido).
+    """
+    resultado = str(texto)
+    for caractere in _CARACTERES_MARKDOWN:
+        resultado = resultado.replace(caractere, "\\" + caractere)
+    return resultado
+
+
+def link_seguro(valor):
+    """Link clicável só com esquema http/https, host e sem userinfo.
+
+    O ``link`` vem da API/scraping e alimenta o LinkColumn: esquema
+    estranho (``javascript:``, ``data:``) ou userinfo disfarçado
+    (``https://site-confiavel@evil.example``) vira ``None`` (célula
+    vazia), nunca um link clicável.
+    """
+    if not isinstance(valor, str):
+        return None
+    candidato = valor.strip()
+    try:
+        partes = urllib.parse.urlparse(candidato)
+    except ValueError:
+        return None
+    if (
+        partes.scheme not in ("http", "https")
+        or not partes.hostname
+        or partes.username
+        or partes.password
+    ):
+        return None
+    return candidato
+
+
 def texto_alternativo(contagem, unidade: str = "vagas") -> str:
     """Alternativa em texto de um gráfico de contagem.
 
     Leitores de tela não leem gráficos: o texto abaixo de cada gráfico
     reproduz os mesmos números ("São Paulo — 12 vagas; ...").
+    Rótulos são escapados (ver escapar_markdown).
     """
     if contagem is None or len(contagem) == 0:
         return ""
-    itens = [f"{rotulo} — {int(valor)} {unidade}" for rotulo, valor in contagem.items() if int(valor) > 0]
+    itens = [
+        f"{escapar_markdown(rotulo)} — {int(valor)} {unidade}"
+        for rotulo, valor in contagem.items()
+        if int(valor) > 0
+    ]
     return "**Em texto:** " + "; ".join(itens) + "."
 
 
@@ -182,6 +232,7 @@ def carregar_dados():
             f"Arquivo de dados processados '{arquivo_processado}' não encontrado."
         )
     try:
+        config.verificar_tamanho_arquivo(arquivo_processado)
         df = pd.read_excel(arquivo_processado)
     except Exception as e:
         raise ValueError(f"Erro ao ler o arquivo Excel '{arquivo_processado}': {e}") from e
@@ -193,9 +244,12 @@ def carregar_dados():
             "Execute 'processamento_dados.py' novamente."
         )
 
+    # Link clicável só com esquema permitido (ver link_seguro).
+    df["link"] = df["link"].apply(link_seguro)
+
     # 'data_coleta' é opcional: sem ela, só o gráfico de tendência é omitido.
     if "data_coleta" in df.columns:
-        df["data_coleta"] = pd.to_datetime(df["data_coleta"], errors="coerce")
+        df["data_coleta"] = pd.to_datetime(df["data_coleta"], errors="coerce", format="mixed")
     else:
         df["data_coleta"] = pd.NaT
 
@@ -641,7 +695,7 @@ with st.expander("Clique para ver o Heatmap de Tecnologias por Localização", e
                 # Alternativa em texto: as 5 células com mais vagas.
                 top_celulas = heatmap_data.stack().sort_values(ascending=False).head(5)
                 st.markdown("**Em texto (maiores valores):** " + "; ".join(
-                    f"{tech} em {loc} — {int(valor)} vagas"
+                    f"{escapar_markdown(tech)} em {escapar_markdown(loc)} — {int(valor)} vagas"
                     for (tech, loc), valor in top_celulas.items() if int(valor) > 0
                 ) + ".")
             else:

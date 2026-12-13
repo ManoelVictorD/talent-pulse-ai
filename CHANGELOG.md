@@ -8,6 +8,28 @@ O detalhe da auditoria e das fases anteriores está em
 
 ## [Unreleased]
 
+### Corrigido
+
+- **Auditoria 13/12/2026 (frente 5):** `requirements.txt` alinhado ao
+  `requirements.lock` (o pip-audit agora audita o lock, que é o que
+  embarca); chave da Adzuna redigida em qualquer log de erro; item
+  malformado não derruba nenhuma fonte de API; compose do Airflow só
+  em `127.0.0.1:8080`, sem senha padrão (Fernet/admin/Postgres
+  obrigatórios via `.env`), sem montar o `.env`/repo nos containers,
+  imagens pinadas por digest e dependências instaladas no build da
+  imagem (`Dockerfile.airflow`, venv do lock com hashes) em vez de
+  pip na subida; retenção do bruto aplicada e independente da
+  desidentificação, que agora cobre título/empresa/localização/link,
+  com data inválida descartada (fail-closed); log da coleta sem
+  amostra de dados; `metricas.py` incluído na imagem Docker; Chrome
+  com sandbox ligado fora de root e driver pinado/Selenium Manager
+  offline (sem download em runtime — `webdriver-manager` removido);
+  SSRF com allowlist de host + resolução DNS pública + porta 443;
+  dashboard com escape de Markdown e allowlist de esquema de link;
+  `robots.txt` com timeout e fail-closed; tetos de payload das APIs,
+  de itens por página e de tamanho do Excel; faixas validadas na
+  configuração. Testes em `tests/test_auditoria_13_12.py`.
+
 ### Adicionado
 
 - **Analytics e uptime (P3):** `js/analytics.js` — carregador de

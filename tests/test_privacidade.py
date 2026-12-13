@@ -91,7 +91,7 @@ def test_desidentificar_dataframe_sem_colunas_de_texto():
     assert trocas == 0 and len(limpo) == 1
 
 
-def test_aplicar_retencao_descarta_antigas_e_mantem_sem_data():
+def test_aplicar_retencao_descarta_antigas_e_sem_data():
     df = pd.DataFrame(
         [
             {"titulo": "Antiga", "data_coleta": "2020-01-01 10:00:00"},
@@ -99,15 +99,17 @@ def test_aplicar_retencao_descarta_antigas_e_mantem_sem_data():
             {"titulo": "Sem data", "data_coleta": None},
         ]
     )
+    # Fail-closed (auditoria 13/12): sem data válida não há como
+    # provar que a linha está dentro do prazo — ela é descartada.
     filtrado, removidos = privacidade.aplicar_retencao(df, dias=365)
-    assert removidos == 1
-    assert set(filtrado["titulo"]) == {"Recente", "Sem data"}
+    assert removidos == 2
+    assert set(filtrado["titulo"]) == {"Recente"}
 
 
-def test_aplicar_retencao_sem_coluna_nao_apaga_nada():
+def test_aplicar_retencao_sem_coluna_descarta_tudo_fail_closed():
     df = pd.DataFrame([{"titulo": "Dev Python"}])
     filtrado, removidos = privacidade.aplicar_retencao(df, dias=365)
-    assert removidos == 0 and len(filtrado) == 1
+    assert removidos == 1 and len(filtrado) == 0
 
 
 def test_excluir_vaga_por_link():

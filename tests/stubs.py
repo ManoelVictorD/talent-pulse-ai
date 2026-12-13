@@ -4,7 +4,7 @@ O objetivo é testar os módulos reais do repositório (``config``,
 ``processamento_dados`` e ``coleta_dados``) sem precisar de navegador,
 sem o servidor Streamlit e sem renderizar gráficos:
 
-- ``selenium`` / ``webdriver_manager``: stubados — nenhum Chrome é aberto;
+- ``selenium``: stubado — nenhum Chrome é aberto;
   os testes de ``extrair_resumo`` usam drivers falsos escritos à mão.
 - ``streamlit``: stubado — importar ``dashboard_app`` executa o corpo do
   módulo (``st.set_page_config``, filtros, gráficos); o stub devolve
@@ -123,7 +123,7 @@ def _build_streamlit_stub() -> types.ModuleType:
 
 
 # ---------------------------------------------------------------------------
-# Selenium + webdriver-manager (só para importar coleta_dados.py)
+# Selenium (só para importar coleta_dados.py)
 # ---------------------------------------------------------------------------
 class TimeoutException(Exception):
     """Exceção real (o código a captura em ``except``)."""
@@ -177,11 +177,6 @@ def _build_selenium_stubs() -> None:
     }.items():
         sys.modules[name] = mod
 
-    wdm = types.ModuleType("webdriver_manager")
-    wdm_chrome = types.ModuleType("webdriver_manager.chrome")
-    wdm_chrome.ChromeDriverManager = MagicMock
-    sys.modules["webdriver_manager"] = wdm
-    sys.modules["webdriver_manager.chrome"] = wdm_chrome
 
 
 # ---------------------------------------------------------------------------

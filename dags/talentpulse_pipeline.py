@@ -26,11 +26,13 @@ from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 
-# Raiz do repositório dentro do container (volume em docker-compose.yml).
-# O Python é o do container — as dependências do pipeline entram via
-# _PIP_ADDITIONAL_REQUIREMENTS no docker-compose (não há venv no container).
+# Raiz do pipeline dentro do container (módulos montados somente
+# leitura + data/ gravável — ver docker-compose.yml; o .env NÃO é
+# montado). O Python é o venv da imagem (Dockerfile.airflow), com o
+# requirements.lock instalado com hashes no build — nada é instalado
+# na subida do container.
 REPO_DIR = "/opt/talentpulse"
-PYTHON_BIN = "python"
+PYTHON_BIN = "/opt/talentpulse-venv/bin/python"
 
 default_args = {
     "owner": "talentpulse",

@@ -134,15 +134,16 @@ jobs:
           python-version: "3.12"
       - name: Instalar o pip-audit
         run: pip install --require-hashes -r requirements-ci.txt
-      # Bloqueante em qualquer vulnerabilidade conhecida no
-      # requirements.txt. O pip-audit (2.x) NÃO tem filtro por
-      # severidade (--severity/--fail-on não existem — verificado em
+      # Bloqueante em qualquer vulnerabilidade conhecida. O
+      # pip-audit (2.x) NÃO tem filtro por severidade
+      # (--severity/--fail-on não existem — verificado em
       # 2026-12-06), por isso o portão é qualquer vuln, MAIS estrito
-      # que a baseline (HIGH/CRITICAL). Camada adicional 2026-12-06:
-      # o Trivy fs já cobria os manifestos; o pip-audit cobre o
-      # requirements.txt direto, com o banco OSV/PyPA.
-      - name: Auditar requirements.txt
-        run: pip-audit -r requirements.txt --desc
+      # que a baseline (HIGH/CRITICAL). Audita o requirements.lock —
+      # o conjunto exato que o CI testa e o Docker embarca — e não
+      # só o requirements.txt (auditoria 13/12: auditar o .txt e
+      # embarcar o lock deixava as transitivas fora do portão).
+      - name: Auditar requirements.lock (o que embarca)
+        run: pip-audit -r requirements.lock --desc
 
   gitleaks:
     name: Gitleaks (segredos no histórico)

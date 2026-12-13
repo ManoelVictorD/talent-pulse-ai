@@ -28,19 +28,23 @@ Pré-requisito: **Docker + Docker Compose instalados** (não estão
 nesta VM — ver "Verificação" abaixo).
 
 ```bash
-docker compose up -d        # 1ª vez: inicializa o banco e cria o admin
-docker compose logs -f      # acompanha
-# UI: http://localhost:8080  (usuário/senha: airflow / airflow)
+mkdir -p data logs            # volumes graváveis do pipeline/Airflow
+docker compose up -d --build  # 1ª vez: builda a imagem, inicializa o banco e cria o admin
+docker compose logs -f        # acompanha
+# UI: http://127.0.0.1:8080  (usuário/senha definidos no .env)
 ```
 
 Na UI, a DAG nasce pausada — ative-a (`Paused` → off). Para um teste
 imediato, use o botão ▶ (Trigger DAG). Os dados ficam em `data/`
-(volume `./:/opt/talentpulse` — o mesmo diretório do repo).
+(montado em `/opt/talentpulse/data`; os módulos do pipeline são
+montados arquivo a arquivo, somente leitura — o `.env` **não** é
+montado nos containers).
 
-Credenciais locais: usuário `airflow` / senha `airflow` são **somente
-para desenvolvimento local** — nunca reutilize esses valores em
-ambiente compartilhado ou produção. A chave Fernet do Airflow vem do
-`.env` (`AIRFLOW_FERNET_KEY`) e **nunca é commitada** — gere uma com:
+Credenciais (auditoria 13/12): **não há senha padrão**. O compose
+recusa subir sem `AIRFLOW_FERNET_KEY`, `AIRFLOW_ADMIN_PASSWORD` e
+`AIRFLOW_POSTGRES_PASSWORD` no `.env`, e a UI só escuta em
+`127.0.0.1:8080` (nunca na LAN). A chave Fernet vem do `.env` e
+**nunca é commitada** — gere uma com:
 
 ```bash
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -56,14 +60,16 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 
 ## Estrutura do compose
 
-- `postgres:13` — metadados do Airflow.
+- `postgres:16` pinado por digest — metadados do Airflow.
 - `airflow-init` — `airflow db migrate` + cria o usuário admin.
 - `airflow-webserver` (porta 8080) e `airflow-scheduler`.
 - Executor `LocalExecutor` (sem Redis/Celery — suficiente para 1 DAG
-  diária). Imagem `apache/airflow:2.10.5`.
+  diária). Imagem local de `Dockerfile.airflow` sobre
+  `apache/airflow:2.10.5` pinado por digest.
 - Timezone `America/Sao_Paulo` (`AIRFLOW__CORE__DEFAULT_TIMEZONE`).
-- As dependências dos scripts entram via `_PIP_ADDITIONAL_REQUIREMENTS`
-  (pandas, bs4, requests, dotenv, openpyxl).
+- As dependências dos scripts entram no **build** da imagem, num venv
+  isolado (`/opt/talentpulse-venv`) a partir do `requirements.lock`
+  com `--require-hashes` — nada é instalado na subida do container.
 
 ## Limitações conhecidas
 

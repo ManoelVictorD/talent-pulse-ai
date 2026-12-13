@@ -152,6 +152,7 @@ def resumo_execucao(arquivo_processado: Path | str | None = None) -> Metricas:
             f"Arquivo processado '{arquivo}' não encontrado — "
             "rode o processamento antes de gerar as métricas."
         )
+    config.verificar_tamanho_arquivo(arquivo)
     df = pd.read_excel(arquivo)
     metricas = Metricas()
     metricas.definir(

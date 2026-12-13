@@ -119,17 +119,19 @@ relate-o como vulnerabilidade em vez de usá-lo.
 
 ### Dependências
 
-- 14 dependências diretas pinadas em `requirements.txt` (12 do
-  projeto + Pillow e urllib3, pinados como transitivas — ver o
-  comentário no arquivo). O Dependabot
+- 14 pins em `requirements.txt` (12 dependências diretas do projeto
+  + Pillow e urllib3, pinados como transitivas — ver o comentário no
+  arquivo), idênticos aos do `requirements.lock`; o pip-audit audita
+  o lock, que é o conjunto testado/embarcado. O Dependabot
   verifica atualizações semanalmente (pip + GitHub Actions + Docker) e
   o CI roda Bandit, Semgrep, CodeQL (security-extended), pip-audit,
   Gitleaks e Trivy a cada push e pull request
   (`.github/workflows/ci.yml`).
 - Nenhuma dependência executa código remoto arbitrário em tempo de
-  execução; o único acesso de rede do projeto em execução é ao Infojobs
-  (coleta) e, no primeiro uso, ao download do ChromeDriver pelo
-  `webdriver-manager`.
+  execução; o acesso de rede do projeto em execução é ao Infojobs e
+  às APIs de vagas (coleta). O ChromeDriver é pinado
+  (`TALENTPULSE_CHROMEDRIVER_PATH`) ou resolvido pelo Selenium
+  Manager offline — nenhum binário é baixado em runtime por padrão.
 
 ### Dashboard Streamlit (limitações conhecidas, 2026-12-06)
 

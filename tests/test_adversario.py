@@ -71,13 +71,42 @@ class TestLinksHostis:
     def test_ip_codificado_recusado(self, link):
         assert coleta_dados._link_detalhe_permitido(link) is False
 
+    def test_host_infojobs_publico_permitido(self):
+        # Resolver falso: DNS público, sem depender da rede no teste.
+        def resolver_publico(host, porta, proto=0):
+            return [(2, 1, 6, "", ("93.184.216.34", porta))]
+
+        assert coleta_dados._link_detalhe_permitido(
+            "https://www.infojobs.com.br/vagas-de-desenvolvedor-software.aspx",
+            resolver=resolver_publico,
+        ) is True
+
     @pytest.mark.parametrize("link", [
-        "https://www.infojobs.com.br/vagas-de-desenvolvedor-software.aspx",
-        "https://evil.com/",  # host público: permitido por desenho
+        # Auditoria 13/12: host fora da allowlist do Infojobs não é
+        # visitado, mesmo sendo público.
+        "https://evil.com/",
         "https://123.com/",
+        "https://www.infojobs.com.br:8443/vaga",  # porta fora do 443
+        "https://user:senha@www.infojobs.com.br/vaga",  # userinfo
     ])
-    def test_host_publico_permitido(self, link):
-        assert coleta_dados._link_detalhe_permitido(link) is True
+    def test_host_fora_da_allowlist_ou_porta_recusado(self, link):
+        assert coleta_dados._link_detalhe_permitido(link) is False
+
+    def test_dns_que_resolve_para_ip_privado_recusado(self):
+        def resolver_rebinding(host, porta, proto=0):
+            return [(2, 1, 6, "", ("127.0.0.1", porta))]
+
+        assert coleta_dados._link_detalhe_permitido(
+            "https://www.infojobs.com.br/vaga", resolver=resolver_rebinding
+        ) is False
+
+    def test_falha_de_dns_recusada_fail_closed(self):
+        def resolver_quebrado(host, porta, proto=0):
+            raise OSError("sem DNS")
+
+        assert coleta_dados._link_detalhe_permitido(
+            "https://www.infojobs.com.br/vaga", resolver=resolver_quebrado
+        ) is False
 
     def test_nao_string_recusado(self):
         assert coleta_dados._link_detalhe_permitido(None) is False
@@ -207,14 +236,16 @@ class TestDataframeHostil:
         assert time.monotonic() - inicio < 5.0
         assert "C++" in out
 
-    def test_retencao_com_datas_invalidas_nao_apaga_nada(self):
+    def test_retencao_com_datas_invalidas_descarta_fail_closed(self):
+        # Auditoria 13/12: data inválida/ausente não prova idade —
+        # descartada; só a data válida dentro do prazo fica.
         df = pd.DataFrame({
             "titulo": ["a", "b", "c"],
             "data_coleta": ["não-é-data", None, "2099-01-01 00:00:00"],
         })
         out, removidos = privacidade.aplicar_retencao(df, dias=90)
-        assert removidos == 0
-        assert len(out) == 3
+        assert removidos == 2
+        assert list(out["titulo"]) == ["c"]
 
     def test_exclusao_por_link_e_exata_nao_regex(self):
         df = pd.DataFrame({"link": [

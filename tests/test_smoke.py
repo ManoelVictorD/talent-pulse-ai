@@ -235,19 +235,37 @@ def test_config_delay_invalido_usa_padrao(monkeypatch):
 # ---------------------------------------------------------------------------
 # 7. robots.txt e extrair_resumo com driver falso (4 asserções)
 # ---------------------------------------------------------------------------
-def _fake_read_robots(self):
-    # robots.txt canônico do caso real: detalhe legado bloqueado.
-    self.parse(["User-agent: *", "Disallow: /detailvacancy.aspx"])
+class _FakeRobotsResponse:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self, limite=-1):
+        # robots.txt canônico do caso real: detalhe legado bloqueado.
+        return b"User-agent: *\nDisallow: /detailvacancy.aspx\n"
 
 
 def test_verificar_robots_respeita_disallow(monkeypatch):
     monkeypatch.setattr(
-        urllib.robotparser.RobotFileParser, "read", _fake_read_robots
+        coleta_dados.urllib.request,
+        "urlopen",
+        lambda requisicao, timeout=None: _FakeRobotsResponse(),
     )
     parser = coleta_dados.verificar_robots(config.INFOJOBS_URL_BASE)
     assert not parser.can_fetch(
         "*", "https://www.infojobs.com.br/detailvacancy.aspx?id=123"
     )
+
+
+def test_verificar_robots_falha_recusa_coleta_fail_closed(monkeypatch):
+    def _sem_rede(requisicao, timeout=None):
+        raise OSError("sem rede")
+
+    monkeypatch.setattr(coleta_dados.urllib.request, "urlopen", _sem_rede)
+    parser = coleta_dados.verificar_robots(config.INFOJOBS_URL_BASE)
+    assert not parser.can_fetch("*", config.INFOJOBS_URL_BASE)
 
 
 class _FakeRobots:

@@ -354,6 +354,7 @@ def main() -> int:
         return 1
 
     try:
+        config.verificar_tamanho_arquivo(arquivo_entrada)
         df_vagas_brutas = pd.read_excel(arquivo_entrada)
     except Exception as exc:  # noqa: BLE001 - arquivo corrompido/formato inválido
         logger.error("Erro ao carregar '%s': %s", arquivo_entrada, exc)
@@ -366,25 +367,47 @@ def main() -> int:
     if df_vagas_brutas.empty:
         logger.warning("O arquivo bruto está vazio; nada a processar.")
 
+    # Retenção do BRUTO (LGPD, auditoria 13/12): aplicada aqui, na
+    # leitura, e o arquivo bruto é reescrito sem as linhas vencidas —
+    # o bruto (com e-mail/telefone/CPF dos resumos) expira de fato,
+    # independente da desidentificação estar ligada ou não.
+    from privacidade import aplicar_retencao
+
+    df_vagas_brutas, removidos_bruto = aplicar_retencao(
+        df_vagas_brutas, dias=config.RETENCAO_BRUTO_DIAS
+    )
+    if removidos_bruto:
+        salvar_excel_seguro(df_vagas_brutas, arquivo_entrada)
+        logger.info(
+            "Retenção do bruto: %d linha(s) vencida(s) removida(s) de '%s'.",
+            removidos_bruto,
+            arquivo_entrada,
+        )
+
     try:
         df_vagas_limpo = processar(df_vagas_brutas)
     except ValueError as exc:
         logger.error("Falha de validação: %s", exc)
         return 1
 
-    # LGPD: desidentifica os resumos antes de salvar o dataset que o
-    # dashboard lê (e-mail, telefone, CPF, nomes com Presidio quando
-    # disponível; fallback por regex — ver privacidade.py).
+    # LGPD: desidentifica título/empresa/localização/link/resumos
+    # antes de salvar o dataset que o dashboard lê (e-mail, telefone,
+    # CPF, nomes com Presidio quando disponível; fallback por regex
+    # — ver privacidade.py).
     if config.DESIDENTIFICAR_DADOS:
-        from privacidade import aplicar_retencao, desidentificar_dataframe
+        from privacidade import desidentificar_dataframe
 
         df_vagas_limpo, _trocas = desidentificar_dataframe(df_vagas_limpo)
-        df_vagas_limpo, _removidos = aplicar_retencao(df_vagas_limpo)
     else:
         logger.warning(
             "Desidentificação desligada (TALENTPULSE_DESIDENTIFICAR_DADOS=false); "
-            "os resumos vão para o dataset processado com os dados pessoais."
+            "os dados vão para o dataset processado com os dados pessoais."
         )
+    # Retenção do processado: SEMPRE aplicada — desligar a
+    # desidentificação não desliga a retenção (auditoria 13/12).
+    df_vagas_limpo, _removidos = aplicar_retencao(
+        df_vagas_limpo, dias=config.RETENCAO_PROCESSADO_DIAS
+    )
 
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     salvar_excel_seguro(df_vagas_limpo, arquivo_saida)

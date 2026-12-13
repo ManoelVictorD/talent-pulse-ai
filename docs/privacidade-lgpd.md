@@ -14,7 +14,10 @@ lê — esses dados não podem chegar lá como estão.
 
 Antes de salvar `data/vagas_infojobs_processadas.xlsx`,
 `processamento_dados.py` aplica `desidentificar_dataframe` nas
-colunas `resumo` e `resumo_limpo` (desligável por
+colunas `titulo`, `empresa`, `localizacao`, `link`, `resumo` e
+`resumo_limpo` — dado pessoal não mora só no resumo; no link, userinfo
+e parâmetros sensíveis (`?email=`, `?cpf=`, `?token=`...) são
+removidos (auditoria 13/12). Desligável por
 `TALENTPULSE_DESIDENTIFICAR_DADOS=false` — o desligamento é registrado
 em log como aviso). A desidentificação acontece **depois** da extração
 de tecnologias/nível/modalidade, então não altera as contagens.
@@ -85,9 +88,12 @@ positivos de IDs numéricos após a correção.
 | Processado (`data/vagas_infojobs_processadas.xlsx`) | 365 dias | `TALENTPULSE_RETENCAO_PROCESSADO_DIAS` |
 
 - `aplicar_retencao(df, dias)` descarta linhas com `data_coleta`
-  mais antiga que o prazo. É aplicada no processamento (dataset
-  processado). Linhas sem data válida são mantidas (falha aberta com
-  aviso — nunca apaga dados por erro de leitura).
+  mais antiga que o prazo. É aplicada nos DOIS datasets: na gravação
+  do bruto (coleta/APIs) e na leitura do bruto pelo processamento —
+  que reescreve o arquivo bruto sem as linhas vencidas — e sempre no
+  processado, **independente** de a desidentificação estar ligada.
+  Linhas sem data válida são **descartadas** (fail-closed, auditoria
+  13/12): sem data não há como provar que estão dentro do prazo.
 - `excluir_vaga_por_link(df, link)` remove as linhas de um link —
   é a implementação do pedido de exclusão (LGPD, Art. 18). Pedidos de
   exclusão chegam pelos canais do projeto (ver `SECURITY.md`); a

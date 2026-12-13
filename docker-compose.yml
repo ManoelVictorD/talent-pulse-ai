@@ -3,14 +3,28 @@
 # Sobe Postgres + Airflow (webserver + scheduler, LocalExecutor) para
 # rodar a DAG dags/talentpulse_pipeline.py. Ver docs/agendamento-airflow.md.
 #
-#   docker compose up -d        # sobe tudo (a 1ª vez inicializa o banco)
-#   docker compose logs -f      # acompanha os logs
-#   # UI em http://localhost:8080 (airflow / airflow)
+#   docker compose up -d --build  # sobe tudo (a 1ª vez inicializa o banco)
+#   docker compose logs -f        # acompanha os logs
+#   # UI em http://127.0.0.1:8080 (usuário AIRFLOW_ADMIN_USER, senha do .env)
 #
-# A chave Fernet vem do .env (AIRFLOW_FERNET_KEY) — nunca commitada.
-# Gere uma com: python -c "from cryptography.fernet import Fernet;
-# print(Fernet.generate_key().decode())" e coloque no .env.
-# O usuário/senha do admin local (airflow/airflow) também é só local.
+# Segredos obrigatórios no .env (sem padrão conhecido — o compose
+# RECUSA subir sem eles, auditoria 13/12):
+#   AIRFLOW_FERNET_KEY        gere: python -c "from cryptography.fernet
+#                             import Fernet; print(Fernet.generate_key().decode())"
+#   AIRFLOW_ADMIN_PASSWORD    senha do admin da UI (escolha uma forte)
+#   AIRFLOW_POSTGRES_PASSWORD senha do Postgres (use só [A-Za-z0-9],
+#                             ex.: openssl rand -hex 24 — ela entra na
+#                             URL de conexão do Airflow)
+# O .env NÃO é montado nos containers: o compose só interpola os
+# valores e passa as variáveis nomeadas abaixo. Os scripts do
+# pipeline são montados arquivo a arquivo, somente leitura; só
+# data/ e logs/ são graváveis.
+#
+# Imagens pinadas por tag E digest (verificados no Docker Hub em
+# 2026-12-13). As dependências do pipeline NÃO são instaladas na
+# subida: a imagem local (Dockerfile.airflow) já traz um venv com o
+# requirements.lock (--require-hashes), isolado do ambiente do
+# Airflow. Nada de _PIP_ADDITIONAL_REQUIREMENTS sem hash.
 #
 # Limitação conhecida: o container não tem Chrome — a coleta via APIs
 # funciona; o fallback Selenium do scraper precisa de Chrome (ver docs).
@@ -18,24 +32,37 @@
 name: talentpulse-airflow
 
 x-airflow-common: &airflow-common
-  image: apache/airflow:2.10.5
+  build:
+    context: .
+    dockerfile: Dockerfile.airflow
+  image: talentpulse-airflow:2.10.5-local
   environment: &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
-    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
-    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_POSTGRES_PASSWORD:?Defina AIRFLOW_POSTGRES_PASSWORD no .env (openssl rand -hex 24)}@postgres/airflow
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?Defina AIRFLOW_FERNET_KEY no .env}
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     AIRFLOW__CORE__DEFAULT_TIMEZONE: America/Sao_Paulo
     AIRFLOW__API__AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth"
-    # Dependências dos scripts do pipeline instaladas no container.
-    # Pins alinhados com o requirements.txt (pente fino final
-    # 2026-12-06): beautifulsoup4/requests/python-dotenv estavam
-    # defasados aqui (4.13.4/2.32.4/1.1.0 vs 4.15.0/2.34.2/1.2.4).
-    _PIP_ADDITIONAL_REQUIREMENTS: "pandas==2.2.3 beautifulsoup4==4.15.0 requests==2.34.2 python-dotenv==1.2.4 openpyxl==3.1.5"
+    # Scripts montados somente leitura: sem __pycache__ no mount.
+    PYTHONDONTWRITEBYTECODE: "1"
+    # Chaves da Adzuna (opcionais): passadas por nome, sem montar o .env.
+    TALENTPULSE_ADZUNA_APP_ID: ${TALENTPULSE_ADZUNA_APP_ID:-}
+    TALENTPULSE_ADZUNA_APP_KEY: ${TALENTPULSE_ADZUNA_APP_KEY:-}
   volumes:
-    - ./dags:/opt/airflow/dags
+    - ./dags:/opt/airflow/dags:ro
     - ./logs:/opt/airflow/logs
-    - ./:/opt/talentpulse
+    # Pipeline: só os módulos que a DAG executa, somente leitura.
+    # NUNCA montar ./ inteiro — o .env (Fernet + Adzuna) ficaria
+    # legível dentro do webserver/scheduler.
+    - ./analise_dados.py:/opt/talentpulse/analise_dados.py:ro
+    - ./coleta_dados.py:/opt/talentpulse/coleta_dados.py:ro
+    - ./config.py:/opt/talentpulse/config.py:ro
+    - ./fontes_api.py:/opt/talentpulse/fontes_api.py:ro
+    - ./metricas.py:/opt/talentpulse/metricas.py:ro
+    - ./privacidade.py:/opt/talentpulse/privacidade.py:ro
+    - ./processamento_dados.py:/opt/talentpulse/processamento_dados.py:ro
+    - ./data:/opt/talentpulse/data
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on: &airflow-common-depends-on
     postgres:
@@ -43,15 +70,14 @@ x-airflow-common: &airflow-common
 
 services:
   postgres:
-    # Postgres 16 (pente fino final 2026-12-06): o 13 chegou ao fim
-    # da vida em nov/2025 e não recebe mais correções. O Airflow
-    # 2.10.5 suporta até o 16. ATENÇÃO: um volume antigo criado com
-    # o 13 NÃO é compatível — remova-o antes de subir
+    # Postgres 16 pinado por digest (Docker Hub, 2026-12-13). O
+    # Airflow 2.10.5 suporta até o 16. ATENÇÃO: um volume antigo
+    # criado com o 13 NÃO é compatível — remova-o antes de subir
     # (``docker compose down -v``) e deixe o banco ser recriado.
-    image: postgres:16
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     environment:
       POSTGRES_USER: airflow
-      POSTGRES_PASSWORD: airflow
+      POSTGRES_PASSWORD: ${AIRFLOW_POSTGRES_PASSWORD:?Defina AIRFLOW_POSTGRES_PASSWORD no .env (openssl rand -hex 24)}
       POSTGRES_DB: airflow
     volumes:
       - postgres-db-volume:/var/lib/postgresql/data
@@ -64,12 +90,17 @@ services:
   airflow-init:
     <<: *airflow-common
     entrypoint: /bin/bash
+    environment:
+      <<: *airflow-common-env
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-airflow}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?Defina AIRFLOW_ADMIN_PASSWORD no .env}
     command:
       - -c
       - |
         airflow db migrate
         airflow users create \
-          --username airflow --password airflow \
+          --username "$AIRFLOW_ADMIN_USER" \
+          --password "$AIRFLOW_ADMIN_PASSWORD" \
           --firstname TalentPulse --lastname AI \
           --role Admin --email admin@localhost
     depends_on:
@@ -79,7 +110,8 @@ services:
     <<: *airflow-common
     command: webserver
     ports:
-      - "8080:8080"
+      # Só loopback: a UI nunca fica exposta na LAN (auditoria 13/12).
+      - "127.0.0.1:8080:8080"
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
       interval: 30s

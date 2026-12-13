@@ -126,7 +126,7 @@ dashboard Streamlit ↔ navegador do operador (local, sem autenticação);
 
 | # | Ameaça | Mitigação | Residual |
 |---|---|---|---|
-| I1 | Dado pessoal no resumo chega ao dataset processado | Desidentificação antes de salvar: Presidio (e-mail, telefone, CPF, nomes via NER) quando disponível, fallback por regex (e-mail, telefone, CPF validado) sempre; `desidentificar_dataframe` cobre `resumo` e `resumo_limpo`. Testes cobrem os dois motores. | Médio — o fallback por regex NÃO detecta nomes próprios (limitação documentada em `docs/privacidade-lgpd.md`); um nome solto no resumo passa sem o Presidio. |
+| I1 | Dado pessoal no resumo chega ao dataset processado | Desidentificação antes de salvar: Presidio (e-mail, telefone, CPF, nomes via NER) quando disponível, fallback por regex (e-mail, telefone, CPF validado) sempre; `desidentificar_dataframe` cobre `titulo`, `empresa`, `localizacao`, `link`, `resumo` e `resumo_limpo` (auditoria 13/12). Testes cobrem os dois motores. | Médio — o fallback por regex NÃO detecta nomes próprios (limitação documentada em `docs/privacidade-lgpd.md`); um nome solto no resumo passa sem o Presidio. |
 | I2 | Dado pessoal commitado no Git (dataset ou log) | `data/` e `.env` no `.gitignore`; Gitleaks em CI (histórico completo); nenhum dado pessoal é publicado — o dashboard exibe agregados (ver `docs/privacidade-lgpd.md`). | Baixo. |
 | I3 | Chave da Adzuna ou Fernet aparece em log | Nenhum valor de `.env` é registrado em log; as variáveis são parâmetros operacionais e chaves lidas por `os.getenv` em `config.py`, sem impressão. | Baixo — não há filtro de redação de segredos nos logs (aceito — ver §6). |
 | I4 | Chave na imagem Docker | `.dockerignore` exclui `.env` e `data/`; as chaves entram por `--env-file` em runtime. | Baixo. |
@@ -146,7 +146,7 @@ dashboard Streamlit ↔ navegador do operador (local, sem autenticação);
 |---|---|---|---|
 | E1 | Container roda como root → escape compromete o host | `Dockerfile` usa usuário `talentpulse` (uid 10001, non-root); base mínima (slim). | Baixo. |
 | E2 | Dashboard sem autenticação publicado na internet → qualquer visitante vê os dados e a tabela de vagas | Por desenho o dashboard é local (`localhost:8501`); `SECURITY.md` declara que publicar sem autenticação é risco do operador. Não há login, token ou controle de acesso no Streamlit. | Médio — o risco só se materializa se o operador publicar o painel. |
-| E3 | Airflow local com admin `airflow`/`airflow` exposto | As credenciais padrão só existem no `docker-compose.yml` local (porta 8080 sem exposição pública); a Fernet vem do `.env`. Não há deploy público do Airflow neste projeto. | Baixo. |
+| E3 | Airflow local exposto | UI só em `127.0.0.1:8080`; sem senha padrão (admin/Postgres/Fernet obrigatórios via `.env`, compose recusa subir sem eles); `.env` não montado nos containers; imagens pinadas por digest; dependências no build com hashes (auditoria 13/12). | Baixo. |
 
 ## 5. Kill chains (as três cadeias que importam)
 
@@ -202,8 +202,8 @@ delays removidos ou páginas aumentadas sem critério
 | RA-4 | Dashboard sem autenticação | É um painel local de um usuário, não um serviço publicado (`SECURITY.md`). Publicar sem autenticação é decisão — e risco — do operador. |
 | RA-5 | Sem assinatura/verificação do dataset processado | O dataset é local, no disco do operador; assinar adicionaria complexidade sem ameaça realista hoje. |
 | RA-6 | Sem supervisor externo nem alerta de morte do pipeline | O pipeline é operado manualmente / pelo Airflow local; a DAG retenta 1x e o Uptime Kuma está documentado para quando houver onde hospedar. |
-| RA-7 | `robots.txt` indisponível → o coletor prossegue com aviso | Comportamento padrão do `urllib.robotparser` (falha aberta); bloquear a coleta por um `robots.txt` fora do ar seria pior. Documentado em `docs/architecture.md`. |
-| RA-8 | Retenção com falha aberta (sem data válida, a linha é mantida) | Nunca apagar dados por erro de leitura; documentado em `privacidade.py`. |
+| RA-7 | `robots.txt` indisponível → coleta recusada | Fail-closed desde a auditoria 13/12 (antes: prosseguia com aviso); leitura com timeout e teto de bytes. |
+| RA-8 | Retenção fail-closed (sem data válida, a linha é descartada) | Desde a auditoria 13/12: sem data não há prova de idade dentro do prazo; bruto e processado expiram, independente da desidentificação. |
 
 ## 7. Controles por camada (resumo)
 

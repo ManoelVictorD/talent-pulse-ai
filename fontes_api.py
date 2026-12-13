@@ -30,7 +30,9 @@ Uso:
 from __future__ import annotations
 
 import html as html_lib
+import json
 import logging
+import urllib.parse
 import re
 import sys
 from datetime import datetime, timezone
@@ -69,7 +71,118 @@ def _http_get_padrao(*args, **kwargs):
     global _SESSAO
     if _SESSAO is None:
         _SESSAO = _criar_sessao()
+    # stream=True: o corpo é lido em pedaços por _payload_json, com
+    # teto de bytes — sem isso o requests baixa o corpo inteiro antes
+    # de qualquer conferência (A20).
+    kwargs.setdefault("stream", True)
     return _SESSAO.get(*args, **kwargs)
+
+
+# ---------------------------------------------------------------------------
+# Redação de segredos em mensagens de erro/log (auditoria 13/12)
+# ---------------------------------------------------------------------------
+# A Adzuna recebe app_id/app_key como query params; a mensagem do
+# raise_for_status() inclui a URL inteira — sem redação, a chave real
+# caía no log do pipeline/Airflow. Toda exceção logada passa por aqui.
+_PADRAO_PARAM_SECRETO = re.compile(
+    r"((?:app_id|app_key|api_key|apikey|access_token|token|password|secret)=)"
+    r"[^&\s'\"]+",
+    re.IGNORECASE,
+)
+_PADRAO_USERINFO = re.compile(r"(://)[^/@\s:]+:[^/@\s]+@")
+
+
+def _redigir(texto, segredos=()) -> str:
+    """Remove segredos conhecidos e parâmetros sensíveis de um texto."""
+    resultado = str(texto)
+    for segredo in segredos:
+        if segredo:
+            resultado = resultado.replace(str(segredo), "<redigido>")
+    resultado = _PADRAO_PARAM_SECRETO.sub(r"\1<redigido>", resultado)
+    resultado = _PADRAO_USERINFO.sub(r"\1<redigido>@", resultado)
+    return resultado
+
+
+def _erro_seguro(exc: BaseException, segredos=()) -> str:
+    """Texto da exceção pronto para log, sem chave/segredo."""
+    return _redigir(f"{type(exc).__name__}: {exc}", segredos)
+
+
+def _payload_json(resposta):
+    """Lê o JSON da resposta com teto de bytes (A20).
+
+    Resposta real (requests, stream=True): lê em pedaços e recusa
+    acima de ``config.API_MAX_BYTES`` sem baixar o resto. Resposta
+    falsa de teste (sem ``iter_content``): cai para ``.json()``.
+    """
+    cabecalhos = getattr(resposta, "headers", None) or {}
+    try:
+        declarado = int(cabecalhos.get("Content-Length"))
+    except (TypeError, ValueError):
+        declarado = None
+    if declarado is not None and declarado > config.API_MAX_BYTES:
+        raise ValueError(
+            f"Payload de {declarado} bytes excede o teto de "
+            f"{config.API_MAX_BYTES} bytes; fonte recusada."
+        )
+    iter_content = getattr(resposta, "iter_content", None)
+    if not callable(iter_content):
+        return resposta.json()
+    pedacos: list[bytes] = []
+    total = 0
+    try:
+        for pedaco in iter_content(chunk_size=65536):
+            if not pedaco:
+                continue
+            total += len(pedaco)
+            if total > config.API_MAX_BYTES:
+                raise ValueError(
+                    f"Payload excede o teto de {config.API_MAX_BYTES} "
+                    "bytes; fonte recusada."
+                )
+            pedacos.append(pedaco)
+    finally:
+        fechar = getattr(resposta, "close", None)
+        if callable(fechar):
+            fechar()
+    return json.loads(b"".join(pedacos))
+
+
+def _itens(payload, chave: str, fonte: str) -> list:
+    """Lista de itens do payload; qualquer outro tipo vira lista vazia.
+
+    Item malformado não derruba a fonte (auditoria 13/12): ``jobs``
+    como dict/string/null, ou payload que não é dict, só rende zero
+    itens daquela página. A lista também é cortada no teto por
+    página (A20).
+    """
+    if not isinstance(payload, dict):
+        logger.warning("%s: payload não é um objeto JSON; página ignorada.", fonte)
+        return []
+    itens = payload.get(chave)
+    if not isinstance(itens, list):
+        if itens is not None:
+            logger.warning(
+                "%s: campo %r não é uma lista (tipo %s); página ignorada.",
+                fonte,
+                chave,
+                type(itens).__name__,
+            )
+        return []
+    if len(itens) > config.API_MAX_ITENS_POR_PAGINA:
+        logger.warning(
+            "%s: página com %d itens cortada no teto de %d.",
+            fonte,
+            len(itens),
+            config.API_MAX_ITENS_POR_PAGINA,
+        )
+        itens = itens[: config.API_MAX_ITENS_POR_PAGINA]
+    return itens
+
+
+def _dict_ou_vazio(valor) -> dict:
+    """Dict aninhado da API (company/location); outro tipo vira {}."""
+    return valor if isinstance(valor, dict) else {}
 
 ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api"
 AIDEVJOBS_URL = "https://aidevboard.com/api/v1/jobs"
@@ -119,7 +232,7 @@ def _limpar_html(texto: str | None) -> str:
     (ex.: ``data-ccp-props`` com IDs numéricos) sobrevivem como texto
     e poluem o dataset (e viram falsos positivos de telefone).
     """
-    if not texto:
+    if not isinstance(texto, str) or not texto:
         return "N/A"
     for _ in range(2):  # até 2 níveis de escape (&amp;lt;...)
         desescapado = html_lib.unescape(texto)
@@ -133,11 +246,40 @@ def _limpar_html(texto: str | None) -> str:
     return limpo if limpo else "N/A"
 
 
-def _texto(valor, padrao: str = "N/A") -> str:
-    if valor is None:
+def _texto(valor, padrao: str = "N/A", maximo: int = 500) -> str:
+    # Container (dict/list) vindo da API não vira repr no dataset:
+    # é campo malformado e cai para o padrão. O teto de tamanho
+    # impede um campo gigante de inflar o dataset (A20).
+    if valor is None or isinstance(valor, (dict, list, tuple, set)):
         return padrao
     texto = str(valor).strip()
-    return texto if texto else padrao
+    if not texto:
+        return padrao
+    return texto[:maximo]
+
+
+def _link_seguro(valor) -> str:
+    """Só http/https com host e sem userinfo é link de vaga.
+
+    O link vem da API (influência externa) e depois vira LinkColumn
+    clicável no dashboard: ``javascript:``/``data:``/userinfo
+    (``https://site-confiavel@evil.example``) nunca são salvos.
+    """
+    if not isinstance(valor, str):
+        return "N/A"
+    candidato = valor.strip()
+    try:
+        partes = urllib.parse.urlparse(candidato)
+    except ValueError:
+        return "N/A"
+    if (
+        partes.scheme not in ("http", "https")
+        or not partes.hostname
+        or partes.username
+        or partes.password
+    ):
+        return "N/A"
+    return candidato[:2000]
 
 
 def _vaga(
@@ -153,8 +295,8 @@ def _vaga(
         "titulo": _texto(titulo),
         "empresa": _texto(empresa),
         "localizacao": _texto(localizacao),
-        "link": _texto(link),
-        "resumo": _texto(resumo, "Resumo não encontrado."),
+        "link": _link_seguro(link),
+        "resumo": _texto(resumo, "Resumo não encontrado.", maximo=20_000),
         "data_coleta": data_coleta or _data_coleta(),
         "fonte": fonte,
     }
@@ -189,11 +331,13 @@ def coletar_arbeitnow(
                 timeout=config.API_TIMEOUT,
             )
             resposta.raise_for_status()
-            payload = resposta.json()
+            payload = _payload_json(resposta)
         except Exception as exc:  # noqa: BLE001 - rede/HTTP/JSON
-            logger.warning("Arbeitnow (página %d) falhou: %s", pagina, exc)
+            logger.warning(
+                "Arbeitnow (página %d) falhou: %s", pagina, _erro_seguro(exc)
+            )
             break
-        itens = payload.get("data", []) if isinstance(payload, dict) else []
+        itens = _itens(payload, "data", "Arbeitnow")
         if not itens:
             break
         for item in itens:
@@ -207,23 +351,31 @@ def coletar_arbeitnow(
                     type(item).__name__,
                 )
                 continue
-            titulo = _texto(item.get("title"))
-            descricao = _limpar_html(item.get("description"))
-            if not _arbeitnow_e_relevante(titulo, descricao):
-                continue
-            vagas.append(
-                _vaga(
-                    titulo=titulo,
-                    empresa=item.get("company_name"),
-                    localizacao=item.get("location"),
-                    link=item.get("url"),
-                    resumo=descricao,
-                    fonte="arbeitnow",
-                    data_coleta=_data_coleta(item.get("created_at")),
+            try:
+                titulo = _texto(item.get("title"))
+                descricao = _limpar_html(item.get("description"))
+                if not _arbeitnow_e_relevante(titulo, descricao):
+                    continue
+                vagas.append(
+                    _vaga(
+                        titulo=titulo,
+                        empresa=item.get("company_name"),
+                        localizacao=item.get("location"),
+                        link=item.get("url"),
+                        resumo=descricao,
+                        fonte="arbeitnow",
+                        data_coleta=_data_coleta(item.get("created_at")),
+                    )
                 )
-            )
+            except Exception as exc:  # noqa: BLE001 - item malformado não derruba a fonte
+                logger.warning(
+                    "Arbeitnow: item malformado ignorado (%s).",
+                    _erro_seguro(exc),
+                )
+                continue
         # Fim da paginação: a API devolve links.next == null.
-        links = payload.get("links", {}) if isinstance(payload, dict) else {}
+        # ``links`` malformado (string/lista) encerra a paginação.
+        links = _dict_ou_vazio(payload.get("links")) if isinstance(payload, dict) else {}
         if not links.get("next"):
             break
     logger.info("Arbeitnow: %d vagas relevantes.", len(vagas))
@@ -256,26 +408,41 @@ def coletar_aidevjobs(
                 timeout=config.API_TIMEOUT,
             )
             resposta.raise_for_status()
-            payload = resposta.json()
+            payload = _payload_json(resposta)
         except Exception as exc:  # noqa: BLE001 - rede/HTTP/JSON
-            logger.warning("AI Dev Jobs (página %d) falhou: %s", pagina, exc)
+            logger.warning(
+                "AI Dev Jobs (página %d) falhou: %s", pagina, _erro_seguro(exc)
+            )
             break
-        itens = payload.get("jobs", []) if isinstance(payload, dict) else []
+        itens = _itens(payload, "jobs", "AI Dev Jobs")
         if not itens:
             break
         for item in itens:
-            vagas.append(
-                _vaga(
-                    titulo=item.get("title"),
-                    empresa=item.get("company_name"),
-                    localizacao=item.get("location"),
-                    link=item.get("apply_url") or item.get("url"),
-                    resumo=item.get("description"),
-                    fonte="aidevjobs",
-                    data_coleta=_data_coleta(),
+            if not isinstance(item, dict):
+                logger.warning(
+                    "AI Dev Jobs: item inválido ignorado (tipo %s).",
+                    type(item).__name__,
                 )
-            )
-        if not payload.get("has_next"):
+                continue
+            try:
+                vagas.append(
+                    _vaga(
+                        titulo=item.get("title"),
+                        empresa=item.get("company_name"),
+                        localizacao=item.get("location"),
+                        link=item.get("apply_url") or item.get("url"),
+                        resumo=item.get("description"),
+                        fonte="aidevjobs",
+                        data_coleta=_data_coleta(),
+                    )
+                )
+            except Exception as exc:  # noqa: BLE001 - item malformado não derruba a fonte
+                logger.warning(
+                    "AI Dev Jobs: item malformado ignorado (%s).",
+                    _erro_seguro(exc),
+                )
+                continue
+        if not (isinstance(payload, dict) and payload.get("has_next")):
             break
     logger.info("AI Dev Jobs: %d vagas.", len(vagas))
     return vagas
@@ -326,27 +493,46 @@ def coletar_adzuna(
                 timeout=config.API_TIMEOUT,
             )
             resposta.raise_for_status()
-            payload = resposta.json()
+            payload = _payload_json(resposta)
         except Exception as exc:  # noqa: BLE001 - rede/HTTP/JSON
-            logger.warning("Adzuna (página %d) falhou: %s", pagina, exc)
+            # A URL do erro HTTP carrega app_id/app_key: só a versão
+            # redigida vai para o log (auditoria 13/12).
+            logger.warning(
+                "Adzuna (página %d) falhou: %s",
+                pagina,
+                _erro_seguro(exc, segredos=(app_id, app_key)),
+            )
             break
-        itens = payload.get("results", []) if isinstance(payload, dict) else []
+        itens = _itens(payload, "results", "Adzuna")
         if not itens:
             break
         for item in itens:
-            empresa = item.get("company") or {}
-            localizacao = item.get("location") or {}
-            vagas.append(
-                _vaga(
-                    titulo=item.get("title"),
-                    empresa=empresa.get("display_name"),
-                    localizacao=localizacao.get("display_name"),
-                    link=item.get("redirect_url"),
-                    resumo=_limpar_html(item.get("description")),
-                    fonte="adzuna",
-                    data_coleta=_data_coleta(),
+            if not isinstance(item, dict):
+                logger.warning(
+                    "Adzuna: item inválido ignorado (tipo %s).",
+                    type(item).__name__,
                 )
-            )
+                continue
+            try:
+                empresa = _dict_ou_vazio(item.get("company"))
+                localizacao = _dict_ou_vazio(item.get("location"))
+                vagas.append(
+                    _vaga(
+                        titulo=item.get("title"),
+                        empresa=empresa.get("display_name"),
+                        localizacao=localizacao.get("display_name"),
+                        link=item.get("redirect_url"),
+                        resumo=_limpar_html(item.get("description")),
+                        fonte="adzuna",
+                        data_coleta=_data_coleta(),
+                    )
+                )
+            except Exception as exc:  # noqa: BLE001 - item malformado não derruba a fonte
+                logger.warning(
+                    "Adzuna: item malformado ignorado (%s).",
+                    _erro_seguro(exc, segredos=(app_id, app_key)),
+                )
+                continue
     logger.info("Adzuna: %d vagas.", len(vagas))
     return vagas
 
@@ -403,7 +589,7 @@ def coletar_vagas_api(
         try:
             todas.extend(coletor(**kwargs))
         except Exception as exc:  # noqa: BLE001 - uma fonte nunca derruba as outras
-            logger.warning("Fonte %s falhou: %s", nome, exc)
+            logger.warning("Fonte %s falhou: %s", nome, _erro_seguro(exc))
     unicas = dedup_por_link(todas)
     logger.info(
         "APIs: %d vagas (%d antes da dedup por link).", len(unicas), len(todas)
@@ -419,6 +605,11 @@ def main() -> int:
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     vagas = coletar_vagas_api()
     df = pd.DataFrame(vagas, columns=config.COLUNAS_BRUTAS)
+    # Retenção do bruto (LGPD) aplicada já na gravação: vaga com data
+    # além do prazo (ou sem data válida) não entra no arquivo bruto.
+    from privacidade import aplicar_retencao
+
+    df, _removidos = aplicar_retencao(df, dias=config.RETENCAO_BRUTO_DIAS)
     # Gravação segura (CWE-1236): ver processamento_dados.salvar_excel_seguro.
     from processamento_dados import salvar_excel_seguro
 

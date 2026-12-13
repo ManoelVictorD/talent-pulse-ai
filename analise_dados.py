@@ -86,7 +86,12 @@ def analisar(df: pd.DataFrame) -> dict:
     logger.info("--- Resultados da Análise ---")
 
     contagem_localizacao = df["localizacao"].value_counts()
-    logger.info("1. Vagas por Localização (Top 10):\n%s", contagem_localizacao.head(10).to_string())
+    # Log só com agregado: localização é texto livre da coleta e não
+    # vai para o log (detalhe fica no resumo_graficos.txt, em data/).
+    logger.info(
+        "1. Localizações distintas: %d (detalhe no resumo em texto).",
+        len(contagem_localizacao),
+    )
 
     todas_tecnologias: list[str] = []
     for techs_str in df["tecnologias_encontradas"]:
@@ -267,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
+        config.verificar_tamanho_arquivo(arquivo_processado)
         df_vagas = pd.read_excel(arquivo_processado)
     except Exception as exc:  # noqa: BLE001 - arquivo corrompido/formato inválido
         logger.error("Erro ao carregar '%s': %s", arquivo_processado, exc)

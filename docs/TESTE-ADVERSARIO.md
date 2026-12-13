@@ -23,7 +23,7 @@ quebra do pipeline.
 | 6 | CPF inválido no resumo | Seguro: preservado como está (só o válido é mascarado — não há falso positivo). |
 | 7 | Texto de 100 KB no resumo | Seguro: processado rápido, sem travamento. |
 | 8 | Célula `None`/int/lista no DataFrame | Seguro: os helpers guardam `isinstance(..., str)`; `processar` não quebra. |
-| 9 | `aplicar_retencao` com datas inválidas | Seguro: não apaga nada. |
+| 9 | `aplicar_retencao` com datas inválidas | Fail-closed (auditoria 13/12): linha sem data válida é descartada — sem data não há prova de idade dentro do prazo. |
 | 10 | `excluir_vaga_por_link` com regex no link | Seguro: comparação exata (não é regex). |
 | 11 | Variável de ambiente com lixo (`_env_int("abc")`, `_env_float("NaN")`) | Seguro: volta para o padrão. |
 | 12 | Payload da API com campos faltando/tipos errados (Arbeitnow) | Seguro: itens malformados são pulados; as vagas válidas passam. |

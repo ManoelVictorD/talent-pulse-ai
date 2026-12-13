@@ -28,8 +28,10 @@ from __future__ import annotations
 
 import argparse
 import logging
+import math
 import re
 import sys
+import urllib.parse
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -282,12 +284,74 @@ def desidentificar_texto(texto: str, usar_presidio: bool | None = None) -> str:
     return _desidentificar_presidio(texto)[0]
 
 
+# Parâmetros de query que carregam dado pessoal/segredo num link de
+# vaga (ex.: ?email=..., ?cpf=..., ?token=...) — removidos inteiros.
+_PARAMETROS_SENSIVEIS_LINK = {
+    "email", "e-mail", "telefone", "phone", "celular", "cpf", "rg",
+    "nome", "name", "token", "access_token", "api_key", "apikey",
+    "app_id", "app_key", "password", "senha", "secret",
+}
+
+
+def _desidentificar_link(link: str) -> tuple[str, int]:
+    """Desidentifica um link: sem userinfo, sem parâmetro sensível,
+    e com e-mail/telefone/CPF do restante substituídos por marcadores."""
+    if not isinstance(link, str) or not link:
+        return link, 0
+    trocas = 0
+    try:
+        partes = urllib.parse.urlparse(link)
+        _porta = partes.port  # urlparse valida a porta só ao acessar
+    except ValueError:
+        return _desidentificar_regex(link)
+    if partes.scheme in ("http", "https") and partes.hostname:
+        netloc = partes.hostname
+        if _porta:
+            netloc = f"{netloc}:{_porta}"
+        if partes.username or partes.password:
+            trocas += 1
+        pares = urllib.parse.parse_qsl(partes.query, keep_blank_values=True)
+        mantidos = [
+            (chave, valor)
+            for chave, valor in pares
+            if chave.lower() not in _PARAMETROS_SENSIVEIS_LINK
+        ]
+        trocas += len(pares) - len(mantidos)
+        link = urllib.parse.urlunparse(
+            (
+                partes.scheme,
+                netloc,
+                partes.path,
+                partes.params,
+                urllib.parse.urlencode(mantidos),
+                "",  # fragmento pode carregar dado pessoal; fora
+            )
+        )
+        if partes.fragment:
+            trocas += 1
+    novo, n = _desidentificar_regex(link)
+    return novo, trocas + n
+
+
 def desidentificar_dataframe(
     df: pd.DataFrame,
-    colunas: tuple[str, ...] = ("resumo", "resumo_limpo"),
+    colunas: tuple[str, ...] = (
+        "titulo",
+        "empresa",
+        "localizacao",
+        "link",
+        "resumo",
+        "resumo_limpo",
+    ),
     usar_presidio: bool | None = None,
 ) -> tuple[pd.DataFrame, int]:
-    """Desidentifica as colunas de texto livre; devolve (df, nº de trocas)."""
+    """Desidentifica as colunas de texto livre; devolve (df, nº de trocas).
+
+    Cobre título/empresa/localização/link além dos resumos
+    (auditoria 13/12): dado pessoal não mora só no resumo — título
+    "Falar com fulano@empresa.com" e link com ?email= passavam
+    intactos para o dataset processado.
+    """
     df = df.copy()
     total_trocas = 0
     for coluna in colunas:
@@ -296,7 +360,9 @@ def desidentificar_dataframe(
         for indice, valor in df[coluna].items():
             if not isinstance(valor, str) or not valor:
                 continue
-            if usar_presidio is False:
+            if coluna == "link":
+                novo, n = _desidentificar_link(valor)
+            elif usar_presidio is False:
                 novo, n = _desidentificar_regex(valor)
             else:
                 novo, n = _desidentificar_presidio(valor)
@@ -323,22 +389,34 @@ def aplicar_retencao(
 ) -> tuple[pd.DataFrame, int]:
     """Descarta linhas com ``coluna`` mais antiga que ``dias``.
 
-    Sem a coluna, ou sem datas válidas, nada é descartado (falha
-    aberta com aviso — nunca apaga dados por erro de leitura).
+    Fail-closed (auditoria 13/12): linha sem data válida é
+    DESCARTADA — sem data não há como provar que ela está dentro do
+    prazo, e mantê-la para sempre anulava a retenção. Sem a coluna
+    de data, nenhuma linha pode provar idade: todas são descartadas
+    (com aviso). ``dias`` inválido (<= 0, NaN, inf) é erro de
+    configuração e levanta ``ValueError`` em vez de apagar tudo ou
+    nada em silêncio.
     """
+    if (
+        not isinstance(dias, (int, float))
+        or isinstance(dias, bool)
+        or not math.isfinite(dias)
+        or dias < 1
+    ):
+        raise ValueError(f"Prazo de retenção inválido: {dias!r} dias.")
     if coluna not in df.columns:
         logger.warning(
-            "Retenção ignorada: coluna %r ausente no DataFrame.", coluna
+            "Retenção fail-closed: coluna %r ausente; %d linha(s) "
+            "descartada(s) por idade não comprovável.",
+            coluna,
+            len(df),
         )
-        return df, 0
-    datas = pd.to_datetime(df[coluna], errors="coerce")
-    if datas.isna().all():
-        logger.warning("Retenção ignorada: nenhuma data válida em %r.", coluna)
-        return df, 0
+        return df.iloc[0:0].copy(), len(df)
+    datas = pd.to_datetime(df[coluna], errors="coerce", format="mixed")
     # datetime stdlib aqui (em vez de Timestamp.now() - Timedelta) para
     # não emitir DeprecationWarning de unidade genérica do NumPy.
     limite = pd.Timestamp(datetime.now() - timedelta(days=dias))
-    manter = datas.isna() | (datas >= limite)
+    manter = datas.notna() & (datas >= limite)
     removidos = int((~manter).sum())
     if removidos:
         logger.info(
@@ -358,7 +436,7 @@ def excluir_vaga_por_link(
     manter = df["link"] != link
     removidos = int((~manter).sum())
     if removidos:
-        logger.info("Exclusão: %d linha(s) removida(s) (%s).", removidos, link)
+        logger.info("Exclusão: %d linha(s) removida(s).", removidos)  # link fora do log
     return df[manter].copy(), removidos
 
 

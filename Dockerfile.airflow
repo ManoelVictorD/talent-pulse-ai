@@ -1,0 +1,21 @@
+# talent-pulse-ai — imagem do Airflow local (docker-compose.yml).
+#
+# Base oficial pinada por tag E digest (Docker Hub, verificado em
+# 2026-12-13). As dependências do pipeline entram AQUI, no build, num
+# venv isolado (/opt/talentpulse-venv) a partir do requirements.lock
+# com --require-hashes — nunca por _PIP_ADDITIONAL_REQUIREMENTS na
+# subida do container (pip install sem hash a cada start, auditoria
+# 13/12) e sem tocar no ambiente Python do próprio Airflow (as
+# versões do lock não podem rebaixar dependências do Airflow).
+# A DAG chama /opt/talentpulse-venv/bin/python (ver
+# dags/talentpulse_pipeline.py).
+FROM apache/airflow:2.10.5@sha256:6499a680a93463846d3a6be980e85d601dc97b0d81e82eed9ef5e5cb9da31b79
+
+USER root
+COPY requirements.lock /tmp/requirements.lock
+RUN python -m venv /opt/talentpulse-venv \
+    && /opt/talentpulse-venv/bin/pip install --no-cache-dir \
+        --require-hashes -r /tmp/requirements.lock \
+    && rm -f /tmp/requirements.lock \
+    && chmod -R a+rX /opt/talentpulse-venv
+USER airflow

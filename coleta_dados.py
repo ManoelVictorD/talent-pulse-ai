@@ -20,11 +20,13 @@ Uso:
 from __future__ import annotations
 
 import ipaddress
+import os
 import random
 import socket
 import sys
 import time
 import urllib.parse
+import urllib.request
 import urllib.robotparser
 from datetime import datetime
 
@@ -37,7 +39,6 @@ from selenium.webdriver.chrome.service import Service as ChromeService
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
-from webdriver_manager.chrome import ChromeDriverManager
 
 import config
 
@@ -66,35 +67,89 @@ RESUMO_BLOQUEADO_ROBOTS = "Resumo não disponível (robots.txt)."
 
 
 def verificar_robots(url_base: str) -> urllib.robotparser.RobotFileParser:
-    """Lê o robots.txt do site (uma vez por execução).
+    """Lê o robots.txt do site (uma vez por execução), com timeout.
 
-    Se o robots.txt não puder ser baixado, registra um aviso e permite a
-    coleta — o comportamento padrão quando o arquivo está indisponível.
+    Fail-closed (auditoria 13/12): se o robots.txt não puder ser
+    baixado (rede, timeout, corpo gigante), a coleta é RECUSADA —
+    sem o arquivo não há como saber o que o site permite, e o
+    comportamento antigo (prosseguir) coletava contra a vontade do
+    site justamente quando ele estava com problema. A leitura tem
+    timeout (``config.ROBOTS_TIMEOUT``) e teto de bytes: o
+    ``parser.read()`` do stdlib não tem nenhum dos dois e podia
+    pendurar a coleta para sempre.
     """
     parser = urllib.robotparser.RobotFileParser()
     parser.set_url(config.INFOJOBS_ROBOTS_URL)
     try:
-        parser.read()
+        requisicao = urllib.request.Request(
+            config.INFOJOBS_ROBOTS_URL,
+            headers={"User-Agent": config.USER_AGENT},
+        )
+        with urllib.request.urlopen(  # noqa: S310 - URL fixa de config
+            requisicao, timeout=config.ROBOTS_TIMEOUT
+        ) as resposta:
+            corpo = resposta.read(512_001)
+        if len(corpo) > 512_000:
+            raise ValueError("robots.txt excede 512 KB")
+        parser.parse(corpo.decode("utf-8", errors="replace").splitlines())
         logger.info("robots.txt lido de %s", config.INFOJOBS_ROBOTS_URL)
     except Exception as exc:  # noqa: BLE001 - indisponibilidade de rede
-        logger.warning("Não foi possível ler o robots.txt (%s); prosseguindo.", exc)
+        logger.warning(
+            "Não foi possível ler o robots.txt (%s); coleta recusada "
+            "(fail-closed).",
+            type(exc).__name__,
+        )
+        parser.parse(["User-agent: *", "Disallow: /"])
     if not parser.can_fetch("*", url_base):
-        logger.warning("robots.txt NÃO permite acesso a %s", url_base)
+        logger.warning("robots.txt NÃO permite a coleta da página de resultados.")
     return parser
 
 
+def _rodando_como_root() -> bool:
+    return hasattr(os, "geteuid") and os.geteuid() == 0
+
+
 def criar_driver() -> webdriver.Chrome:
-    """Cria o ChromeDriver com modo headless e User-Agent identificado."""
+    """Cria o ChromeDriver com modo headless e User-Agent identificado.
+
+    Sandbox do Chrome (auditoria 13/12): ``--no-sandbox`` só entra
+    quando necessário — rodando como root (container, onde o sandbox
+    não sobe) ou com ``TALENTPULSE_CHROME_NO_SANDBOX=true`` explícito.
+    No uso normal o sandbox fica LIGADO: o navegador visita páginas
+    não confiáveis e é a primeira linha de contenção.
+
+    Driver sem download em runtime: com
+    ``TALENTPULSE_CHROMEDRIVER_PATH`` usa esse binário pinado; sem
+    ele, o Selenium Manager resolve o driver já em cache/PATH com
+    ``SE_OFFLINE=true`` (nada é baixado). Download pelo Selenium
+    Manager só com ``TALENTPULSE_SELENIUM_MANAGER_DOWNLOAD=true``.
+    O antigo webdriver-manager baixava e executava um binário fora
+    de qualquer pin/hash do lockfile — removido das dependências.
+    """
     opcoes = ChromeOptions()
     if config.HEADLESS:
         opcoes.add_argument("--headless=new")
     opcoes.add_argument(f"--user-agent={config.USER_AGENT}")
     opcoes.add_argument("--window-size=1920,1080")
     opcoes.add_argument("--disable-gpu")
-    opcoes.add_argument("--no-sandbox")
+    if config.CHROME_NO_SANDBOX or _rodando_como_root():
+        opcoes.add_argument("--no-sandbox")
     opcoes.add_argument("--disable-dev-shm-usage")
-    servico = ChromeService(ChromeDriverManager().install())
-    return webdriver.Chrome(service=servico, options=opcoes)
+    if config.CHROMEDRIVER_PATH:
+        if not os.path.isfile(config.CHROMEDRIVER_PATH) or not os.access(
+            config.CHROMEDRIVER_PATH, os.X_OK
+        ):
+            raise RuntimeError(
+                "TALENTPULSE_CHROMEDRIVER_PATH não aponta para um "
+                "executável: instale/pine o ChromeDriver ou limpe a "
+                "variável para usar o Selenium Manager offline."
+            )
+        servico = ChromeService(executable_path=config.CHROMEDRIVER_PATH)
+        return webdriver.Chrome(service=servico, options=opcoes)
+    if not config.SELENIUM_MANAGER_DOWNLOAD:
+        # Respeita um SE_OFFLINE já definido pelo operador.
+        os.environ.setdefault("SE_OFFLINE", "true")
+    return webdriver.Chrome(options=opcoes)
 
 
 def fechar_popup_confirmacao(driver: webdriver.Chrome) -> None:
@@ -114,43 +169,22 @@ def fechar_popup_confirmacao(driver: webdriver.Chrome) -> None:
         logger.warning("Não foi possível fechar o popup (%s); prosseguindo.", exc)
 
 
-def _link_detalhe_permitido(link: str) -> bool:
-    """Devolve True só para links de detalhe que o navegador pode visitar.
+def _hosts_detalhe_permitidos() -> set[str]:
+    """Hosts que o navegador pode visitar: só o Infojobs (e o host
+    configurado em TALENTPULSE_URL, se https). Link de detalhe/próxima
+    página fora daí — mesmo público — não é visitado."""
+    hosts = {"infojobs.com.br", "www.infojobs.com.br"}
+    try:
+        partes = urllib.parse.urlparse(config.INFOJOBS_URL_BASE)
+    except ValueError:
+        partes = None
+    if partes is not None and partes.scheme == "https" and partes.hostname:
+        hosts.add(partes.hostname.rstrip(".").lower())
+    return hosts
 
-    O link vem do HTML raspado (influência do site): só é aceito
-    ``https`` para um host público. ``http`` (texto claro),
-    ``javascript:``/``data:`` e hosts internos são recusados — um
-    host que seja IP privado, loopback, link-local, reservado,
-    multicast ou não especificado (ex.: 169.254.169.254, o endpoint
-    de metadados de nuvem, ou 127.0.0.1) nunca é visitado. Nomes de
-    host (não-IP) passam: o destino é um site público de empregos,
-    não uma rede interna.
-    """
-    if not isinstance(link, str):
-        return False
-    try:
-        partes = urllib.parse.urlparse(link)
-    except ValueError:
-        return False
-    if partes.scheme != "https" or not partes.hostname:
-        return False
-    host = partes.hostname.rstrip(".")
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        # Codificações alternativas de IP (teste adversário A21,
-        # 2026-12-07): "2130706433", "0x7f000001", "0177.0.0.1" e
-        # "127.1" são 127.0.0.1 para o navegador (e para o Chrome do
-        # Selenium), mas o ``ipaddress`` não os reconhece como IP —
-        # passavam como "nome de host" e o link era visitado. O
-        # ``inet_aton`` entende decimal, hexadecimal (0x) e octal (0),
-        # então normaliza antes de checar.
-        try:
-            normalizado = socket.inet_ntoa(socket.inet_aton(host))
-        except (OSError, ValueError):
-            return True  # nome de host de verdade: site público
-        ip = ipaddress.ip_address(normalizado)
-    return not (
+
+def _ip_publico(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return ip.is_global and not (
         ip.is_private
         or ip.is_loopback
         or ip.is_link_local
@@ -158,6 +192,72 @@ def _link_detalhe_permitido(link: str) -> bool:
         or ip.is_multicast
         or ip.is_unspecified
     )
+
+
+def _link_detalhe_permitido(link: str, resolver=None) -> bool:
+    """Devolve True só para links de detalhe que o navegador pode visitar.
+
+    O link vem do HTML raspado (influência do site). Camadas
+    (auditoria 13/12 — SSRF por DNS/porta):
+    1. só ``https``, sem userinfo, porta ausente ou 443;
+    2. host na allowlist do Infojobs (nada de host arbitrário, nem
+       público — o detalhe de uma vaga do Infojobs mora no Infojobs);
+    3. o host precisa RESOLVER só para IPs públicos: nome público
+       apontando para 127.0.0.1/LAN (DNS rebinding) é recusado, e
+       falha de resolução é fail-closed. Codificações alternativas
+       de IP ("2130706433", "0x7f000001", "0177.0.0.1", "127.1") são
+       normalizadas via ``inet_aton`` antes da checagem.
+    Risco residual documentado: o Chrome resolve o DNS de novo ao
+    navegar (TOCTOU) — a allowlist de host + esta checagem reduzem,
+    mas não eliminam, um rebinding com TTL zero.
+    ``resolver`` é injetável para testes (padrão: getaddrinfo).
+    """
+    if not isinstance(link, str):
+        return False
+    try:
+        partes = urllib.parse.urlparse(link)
+        porta = partes.port
+    except ValueError:
+        return False
+    if partes.scheme != "https" or not partes.hostname:
+        return False
+    if partes.username or partes.password:
+        return False
+    if porta is not None and porta != 443:
+        return False
+    host = partes.hostname.rstrip(".").lower()
+    if host not in _hosts_detalhe_permitidos():
+        return False
+    # Host é IP literal (ou codificação alternativa de IP)?
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        try:
+            normalizado = socket.inet_ntoa(socket.inet_aton(host))
+        except (OSError, ValueError):
+            normalizado = None
+        if normalizado is not None and normalizado != host:
+            # "127.1"/"0x7f000001" etc.: o navegador entende como IP.
+            return _ip_publico(ipaddress.ip_address(normalizado))
+        ip = None
+    if ip is not None:
+        return _ip_publico(ip)
+    # Nome de host: resolve e exige TODOS os endereços públicos.
+    resolver = resolver or socket.getaddrinfo
+    try:
+        infos = resolver(host, 443, proto=socket.IPPROTO_TCP)
+    except (OSError, UnicodeError):
+        return False
+    enderecos = {info[4][0] for info in infos if info and len(info) > 4 and info[4]}
+    if not enderecos:
+        return False
+    for endereco in enderecos:
+        try:
+            if not _ip_publico(ipaddress.ip_address(endereco)):
+                return False
+        except ValueError:
+            return False
+    return True
 
 
 def _texto_ou_padrao(elemento, padrao: str = "N/A") -> str:
@@ -229,7 +329,7 @@ def extrair_resumo(
 ) -> str:
     """Visita a página de detalhes e extrai a descrição da vaga."""
     if not robots.can_fetch("*", link_vaga):
-        logger.warning("robots.txt bloqueia %s; resumo não coletado.", link_vaga)
+        logger.warning("robots.txt bloqueia o link de detalhe; resumo não coletado.")
         return RESUMO_BLOQUEADO_ROBOTS
     navegou = False
     try:
@@ -246,10 +346,10 @@ def extrair_resumo(
                 break
         if descricao is not None:
             return descricao.get_text(separator=" ", strip=True)
-        logger.warning("Descrição não encontrada em %s", link_vaga)
+        logger.warning("Descrição não encontrada na página de detalhe.")
         return RESUMO_NAO_ENCONTRADO
     except Exception as exc:  # noqa: BLE001 - rede/navegador
-        logger.error("Erro ao visitar %s: %s", link_vaga, exc)
+        logger.error("Erro ao visitar página de detalhe: %s", type(exc).__name__)
         return RESUMO_ERRO
     finally:
         # Só volta à lista se a navegação de fato aconteceu: se o
@@ -300,7 +400,7 @@ def coletar() -> list[dict]:
         url_pagina = config.INFOJOBS_URL_BASE
         pagina = 1
         while url_pagina and pagina <= config.MAX_PAGINAS:
-            logger.info("Coletando página %d: %s", pagina, url_pagina)
+            logger.info("Coletando página %d de resultados.", pagina)
             driver.get(url_pagina)
             try:
                 WebDriverWait(driver, 20).until(
@@ -322,9 +422,8 @@ def coletar() -> list[dict]:
                     )
                 except TimeoutException:
                     logger.warning(
-                        "Nenhum card de vaga carregou em %s. "
-                        "A estrutura HTML do site pode ter mudado.",
-                        url_pagina,
+                        "Nenhum card de vaga carregou. "
+                        "A estrutura HTML do site pode ter mudado."
                     )
                     break
 
@@ -371,9 +470,7 @@ def coletar() -> list[dict]:
             # público) — senão a coleta termina aqui, sem navegar.
             if url_pagina is not None and not _link_detalhe_permitido(url_pagina):
                 logger.warning(
-                    "Próxima página com URL não permitida (%s); "
-                    "coleta encerrada.",
-                    url_pagina,
+                    "Próxima página com URL não permitida; coleta encerrada."
                 )
                 url_pagina = None
             pagina += 1
@@ -403,11 +500,14 @@ def main() -> int:
     dados_vagas: list[dict] = []
     if config.USAR_APIS:
         try:
-            from fontes_api import coletar_vagas_api
+            from fontes_api import _erro_seguro, coletar_vagas_api
 
             dados_vagas = coletar_vagas_api()
         except Exception as exc:  # noqa: BLE001 - falha das APIs nunca impede o fallback
-            logger.warning("Coleta via APIs falhou (%s); usando o scraper.", exc)
+            logger.warning(
+                "Coleta via APIs falhou (%s); usando o scraper.",
+                _erro_seguro(exc),
+            )
     if not dados_vagas:
         logger.info("APIs sem vagas; coletando do Infojobs (fallback/scraper).")
         dados_vagas = coletar()
@@ -420,7 +520,25 @@ def main() -> int:
     # Sempre salva com as colunas definidas, mesmo sem nenhuma vaga —
     # assim o processamento recebe um arquivo válido e explica o problema.
     df_vagas = pd.DataFrame(dados_vagas, columns=config.COLUNAS_BRUTAS)
-    logger.info("Dados coletados (amostra):\n%s", df_vagas.head().to_string())
+    # Retenção do bruto (LGPD) aplicada já na gravação.
+    from privacidade import aplicar_retencao
+
+    df_vagas, _removidos = aplicar_retencao(
+        df_vagas, dias=config.RETENCAO_BRUTO_DIAS
+    )
+    # Log só com agregados (auditoria 13/12): a amostra antiga
+    # (df.head()) despejava título/empresa/resumo crus — pré-
+    # desidentificação — no log de toda coleta.
+    por_fonte = (
+        df_vagas["fonte"].value_counts().to_dict()
+        if "fonte" in df_vagas.columns
+        else {}
+    )
+    logger.info(
+        "Dados coletados: %d vaga(s), por fonte: %s.",
+        len(df_vagas),
+        por_fonte,
+    )
     # Gravação segura (CWE-1236): título de vaga começando com "=" não
     # pode virar fórmula viva no Excel do operador — ver
     # processamento_dados.salvar_excel_seguro.

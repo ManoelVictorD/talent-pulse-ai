@@ -19,11 +19,16 @@ def _card(html: str):
     return BeautifulSoup(html, "html.parser").find("div", class_="js_rowCard")
 
 
-def test_link_https_publico_permitido():
+def _resolver_publico(host, porta, proto=0):
+    return [(2, 1, 6, "", ("93.184.216.34", porta))]
+
+
+def test_link_https_infojobs_publico_permitido():
     assert coleta_dados._link_detalhe_permitido(
-        "https://www.infojobs.com.br/vaga/123"
+        "https://www.infojobs.com.br/vaga/123", resolver=_resolver_publico
     )
-    assert coleta_dados._link_detalhe_permitido("https://8.8.8.8/vaga")
+    # Fora da allowlist do Infojobs não é visitado, mesmo público.
+    assert not coleta_dados._link_detalhe_permitido("https://8.8.8.8/vaga")
 
 
 def test_link_http_recusado():
