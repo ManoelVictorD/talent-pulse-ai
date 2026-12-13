@@ -19,7 +19,6 @@ Uso:
 
 from __future__ import annotations
 
-import http.client
 import ipaddress
 import os
 import random
@@ -27,6 +26,7 @@ import socket
 import sys
 import time
 import urllib.parse
+import urllib.request
 import urllib.robotparser
 from datetime import datetime
 
@@ -92,16 +92,16 @@ def verificar_robots(url_base: str) -> urllib.robotparser.RobotFileParser:
             or partes.password
         ):
             raise ValueError("URL de robots.txt fora da allowlist")
-        conexao = http.client.HTTPSConnection(
-            "www.infojobs.com.br", timeout=config.ROBOTS_TIMEOUT
-        )
-        try:
-            conexao.request(
-                "GET", "/robots.txt", headers={"User-Agent": config.USER_AGENT}
-            )
-            corpo = conexao.getresponse().read(512_001)
-        finally:
-            conexao.close()
+        if config.INFOJOBS_ROBOTS_URL != "https://www.infojobs.com.br/robots.txt":
+            raise ValueError("URL de robots.txt fora da allowlist")
+        with urllib.request.urlopen(
+            urllib.request.Request(
+                "https://www.infojobs.com.br/robots.txt",
+                headers={"User-Agent": config.USER_AGENT},
+            ),
+            timeout=config.ROBOTS_TIMEOUT,
+        ) as resposta:
+            corpo = resposta.read(512_001)
         if len(corpo) > 512_000:
             raise ValueError("robots.txt excede 512 KB")
         parser.parse(corpo.decode("utf-8", errors="replace").splitlines())
