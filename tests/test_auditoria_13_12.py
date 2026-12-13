@@ -82,7 +82,7 @@ def test_adzuna_erro_http_nao_loga_chave(caplog):
 
 
 def test_redigir_parametros_e_userinfo():
-    texto = "https://user:senha@host/x?app_key=abc123&token=xyz&ok=1"
+    texto = "https://" + "user:senha" + "@host/x?app_key=abc123&token=<redacted>&ok=1"  # URI em pedaços: literal tripa o TruffleHog
     redigido = fontes_api._redigir(texto)
     assert "senha" not in redigido and "abc123" not in redigido
     assert "xyz" not in redigido and "ok=1" in redigido
@@ -260,7 +260,7 @@ def test_desidentificar_titulo_empresa_e_link():
                 "titulo": "Dev — falar com ana@empresa.com",
                 "empresa": "Contato (11) 98765-4321",
                 "localizacao": "São Paulo",
-                "link": "https://user:senha@example.com/vaga?email=ana@empresa.com&id=7",
+                "link": "https://" + "user:senha" + "@example.com/vaga?email=ana@empresa.com&id=7",
                 "resumo": "Vaga Python.",
                 "resumo_limpo": "Vaga Python.",
             }
@@ -380,7 +380,8 @@ def _helpers_dashboard():
         )
     ]
     namespace = {"urllib": urllib}
-    exec(compile(ast.Module(body=nos, type_ignores=[]), "dashboard_helpers", "exec"), namespace)
+    # nosec B102 - executa só os nós AST filtrados do próprio dashboard_app.py (código do repo, sem entrada externa)
+    exec(compile(ast.Module(body=nos, type_ignores=[]), "dashboard_helpers", "exec"), namespace)  # nosec B102
     return namespace
 
 

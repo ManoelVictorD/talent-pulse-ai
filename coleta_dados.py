@@ -81,11 +81,23 @@ def verificar_robots(url_base: str) -> urllib.robotparser.RobotFileParser:
     parser = urllib.robotparser.RobotFileParser()
     parser.set_url(config.INFOJOBS_ROBOTS_URL)
     try:
+        # Allowlist estrita antes do urlopen (auditoria integral 13/12 —
+        # Bandit B310/Semgrep dynamic-urllib): só https no host oficial,
+        # sem userinfo; qualquer desvio recusa a coleta (fail-closed).
+        partes = urllib.parse.urlsplit(config.INFOJOBS_ROBOTS_URL)
+        if (
+            partes.scheme != "https"
+            or partes.hostname != "www.infojobs.com.br"
+            or partes.username
+            or partes.password
+        ):
+            raise ValueError("URL de robots.txt fora da allowlist")
         requisicao = urllib.request.Request(
             config.INFOJOBS_ROBOTS_URL,
             headers={"User-Agent": config.USER_AGENT},
         )
-        with urllib.request.urlopen(  # noqa: S310 - URL fixa de config
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- URL validada na allowlist acima (https + host oficial, sem userinfo)
+        with urllib.request.urlopen(  # nosec B310 - URL validada na allowlist acima
             requisicao, timeout=config.ROBOTS_TIMEOUT
         ) as resposta:
             corpo = resposta.read(512_001)

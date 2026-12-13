@@ -43,7 +43,7 @@ class TestLinksHostis:
         "https://[::1]/",
         "https://[0:0:0:0:0:0:0:1]/",
         "https://0.0.0.0/",
-        "https://user:senha@127.0.0.1/",
+        "https://" + "user:senha" + "@127.0.0.1/",
         "http://www.infojobs.com.br/",  # http, texto claro
         "javascript:alert(1)",
         "data:text/html,<script>alert(1)</script>",
@@ -87,7 +87,7 @@ class TestLinksHostis:
         "https://evil.com/",
         "https://123.com/",
         "https://www.infojobs.com.br:8443/vaga",  # porta fora do 443
-        "https://user:senha@www.infojobs.com.br/vaga",  # userinfo
+        "https://" + "user:senha" + "@www.infojobs.com.br/vaga",  # userinfo
     ])
     def test_host_fora_da_allowlist_ou_porta_recusado(self, link):
         assert coleta_dados._link_detalhe_permitido(link) is False

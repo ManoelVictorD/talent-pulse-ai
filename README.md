@@ -173,6 +173,14 @@ regras de coleta educada (`robots.txt`, delays), privacidade (LGPD),
 acessibilidade dos gráficos e o fluxo de PR. O histórico de mudanças
 está no [CHANGELOG.md](CHANGELOG.md).
 
+## 🗺️ Próximos passos / Roadmap
+
+- Novas fontes de vagas com coleta educada (robots.txt + delays) e deduplicação.
+- Painel com filtros por senioridade/região e exportação do relatório.
+- Alertas de novas vagas por e-mail (opt-in, LGPD).
+
+- **Canary token (A49):** tripwire de detecção — https://canarytokens.com/static/images/jw9knr94xk78b9qb63hmo2mus/contact.php — se alguém acessar essa URL, um alerta vai para o e-mail de monitoramento do mantenedor.
+
 ## 📄 Licença
 
 Este projeto está licenciado sob a Licença MIT. Veja o arquivo [LICENSE](LICENSE) para mais detalhes.
