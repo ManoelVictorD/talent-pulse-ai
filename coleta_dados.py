@@ -19,6 +19,7 @@ Uso:
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import os
 import random
@@ -26,7 +27,6 @@ import socket
 import sys
 import time
 import urllib.parse
-import urllib.request
 import urllib.robotparser
 from datetime import datetime
 
@@ -92,23 +92,23 @@ def verificar_robots(url_base: str) -> urllib.robotparser.RobotFileParser:
             or partes.password
         ):
             raise ValueError("URL de robots.txt fora da allowlist")
-        requisicao = urllib.request.Request(
-            config.INFOJOBS_ROBOTS_URL,
-            headers={"User-Agent": config.USER_AGENT},
+        conexao = http.client.HTTPSConnection(
+            "www.infojobs.com.br", timeout=config.ROBOTS_TIMEOUT
         )
-        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- URL validada na allowlist acima (https + host oficial, sem userinfo)
-        with urllib.request.urlopen(  # nosec B310 - URL validada na allowlist acima
-            requisicao, timeout=config.ROBOTS_TIMEOUT
-        ) as resposta:
-            corpo = resposta.read(512_001)
+        try:
+            conexao.request(
+                "GET", "/robots.txt", headers={"User-Agent": config.USER_AGENT}
+            )
+            corpo = conexao.getresponse().read(512_001)
+        finally:
+            conexao.close()
         if len(corpo) > 512_000:
             raise ValueError("robots.txt excede 512 KB")
         parser.parse(corpo.decode("utf-8", errors="replace").splitlines())
         logger.info("robots.txt lido de %s", config.INFOJOBS_ROBOTS_URL)
     except Exception as exc:  # noqa: BLE001 - indisponibilidade de rede
         logger.warning(
-            "Não foi possível ler o robots.txt (%s); coleta recusada "
-            "(fail-closed).",
+            "Não foi possível ler o robots.txt (%s); coleta recusada (fail-closed).",
             type(exc).__name__,
         )
         parser.parse(["User-agent: *", "Disallow: /"])
@@ -294,9 +294,7 @@ def extrair_card(card) -> dict:
         href = link_tag.get("href")
         if href:
             # urljoin resolve links relativos e absolutos corretamente.
-            link_vaga = urllib.parse.urljoin(
-                "https://www.infojobs.com.br", href
-            )
+            link_vaga = urllib.parse.urljoin("https://www.infojobs.com.br", href)
             # O href vem do HTML raspado: esquemas como ``javascript:``
             # ou ``data:`` chegam intactos no urljoin e não podem ser
             # salvos nem visitados — só http(s) é link de vaga. (O
@@ -347,9 +345,7 @@ def extrair_resumo(
     try:
         driver.get(link_vaga)
         navegou = True
-        time.sleep(
-            random.uniform(config.DELAY_DETALHE_MIN, config.DELAY_DETALHE_MAX)
-        )
+        time.sleep(random.uniform(config.DELAY_DETALHE_MIN, config.DELAY_DETALHE_MAX))
         soup_detalhe = BeautifulSoup(driver.page_source, "html.parser")
         descricao = None
         for seletor in SELETORES_DESCRICAO:
@@ -416,9 +412,7 @@ def coletar() -> list[dict]:
             driver.get(url_pagina)
             try:
                 WebDriverWait(driver, 20).until(
-                    EC.presence_of_element_located(
-                        (By.CLASS_NAME, "js_rowCard")
-                    )
+                    EC.presence_of_element_located((By.CLASS_NAME, "js_rowCard"))
                 )
             except TimeoutException:
                 # O popup de confirmação pode estar cobrindo a página:
@@ -428,9 +422,7 @@ def coletar() -> list[dict]:
                 fechar_popup_confirmacao(driver)
                 try:
                     WebDriverWait(driver, 15).until(
-                        EC.presence_of_element_located(
-                            (By.CLASS_NAME, "js_rowCard")
-                        )
+                        EC.presence_of_element_located((By.CLASS_NAME, "js_rowCard"))
                     )
                 except TimeoutException:
                     logger.warning(
@@ -535,9 +527,7 @@ def main() -> int:
     # Retenção do bruto (LGPD) aplicada já na gravação.
     from privacidade import aplicar_retencao
 
-    df_vagas, _removidos = aplicar_retencao(
-        df_vagas, dias=config.RETENCAO_BRUTO_DIAS
-    )
+    df_vagas, _removidos = aplicar_retencao(df_vagas, dias=config.RETENCAO_BRUTO_DIAS)
     # Log só com agregados (auditoria 13/12): a amostra antiga
     # (df.head()) despejava título/empresa/resumo crus — pré-
     # desidentificação — no log de toda coleta.
