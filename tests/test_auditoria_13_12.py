@@ -395,7 +395,7 @@ def test_dashboard_escapa_markdown_e_valida_link():
     assert helpers["link_seguro"]("https://example.com/vaga/1") == "https://example.com/vaga/1"
 
 
-# Robots: timeout é passado ao urlopen (fail-closed já no smoke).
+# Robots: timeout é passado ao requests.get (fail-closed já no smoke).
 def test_robots_usa_timeout(monkeypatch):
     capturado = {}
 
@@ -406,13 +406,18 @@ def test_robots_usa_timeout(monkeypatch):
         def __exit__(self, *args):
             return False
 
-        def read(self, limite=-1):
-            return b"User-agent: *\nAllow: /\n"
+        def raise_for_status(self):
+            return None
 
-    def fake_urlopen(requisicao, timeout=None):
+        def iter_content(self, chunk_size=65_536):
+            yield b"User-agent: *\nAllow: /\n"
+
+    def fake_get(url, headers=None, timeout=None, stream=False):
         capturado["timeout"] = timeout
+        capturado["url"] = url
         return Resp()
 
-    monkeypatch.setattr(coleta_dados.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(coleta_dados.requests, "get", fake_get)
     coleta_dados.verificar_robots(config.INFOJOBS_URL_BASE)
     assert capturado["timeout"] == config.ROBOTS_TIMEOUT
+    assert capturado["url"] == "https://www.infojobs.com.br/robots.txt"

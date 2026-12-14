@@ -40,6 +40,8 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
+import requests
+
 import config
 
 logger = config.setup_logging()
@@ -81,7 +83,7 @@ def verificar_robots(url_base: str) -> urllib.robotparser.RobotFileParser:
     parser = urllib.robotparser.RobotFileParser()
     parser.set_url(config.INFOJOBS_ROBOTS_URL)
     try:
-        # Allowlist estrita antes do urlopen (auditoria integral 13/12 —
+        # Allowlist estrita antes da requisição (auditoria integral 13/12 —
         # Bandit B310/Semgrep dynamic-urllib): só https no host oficial,
         # sem userinfo; qualquer desvio recusa a coleta (fail-closed).
         partes = urllib.parse.urlsplit(config.INFOJOBS_ROBOTS_URL)
@@ -94,14 +96,27 @@ def verificar_robots(url_base: str) -> urllib.robotparser.RobotFileParser:
             raise ValueError("URL de robots.txt fora da allowlist")
         if config.INFOJOBS_ROBOTS_URL != "https://www.infojobs.com.br/robots.txt":
             raise ValueError("URL de robots.txt fora da allowlist")
-        with urllib.request.urlopen(
-            urllib.request.Request(
-                "https://www.infojobs.com.br/robots.txt",
-                headers={"User-Agent": config.USER_AGENT},
-            ),
+        # requests em vez de urlopen (verificação final r2 13/12): o
+        # urlopen aceita esquema file:// e o Semgrep/Bandit (B310)
+        # sinalizam mesmo com URL literal validada (alerta #49, CI
+        # vermelho). O requests só fala http/https; a URL continua
+        # literal e a allowlist acima continua fail-closed. Mesmo
+        # padrão já usado em metricas.py.
+        with requests.get(
+            "https://www.infojobs.com.br/robots.txt",
+            headers={"User-Agent": config.USER_AGENT},
             timeout=config.ROBOTS_TIMEOUT,
+            stream=True,
         ) as resposta:
-            corpo = resposta.read(512_001)
+            resposta.raise_for_status()
+            partes_corpo = []
+            total = 0
+            for pedaco in resposta.iter_content(chunk_size=65_536):
+                partes_corpo.append(pedaco)
+                total += len(pedaco)
+                if total > 512_000:
+                    break
+            corpo = b"".join(partes_corpo)
         if len(corpo) > 512_000:
             raise ValueError("robots.txt excede 512 KB")
         parser.parse(corpo.decode("utf-8", errors="replace").splitlines())

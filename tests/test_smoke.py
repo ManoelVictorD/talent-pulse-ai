@@ -242,16 +242,19 @@ class _FakeRobotsResponse:
     def __exit__(self, *args):
         return False
 
-    def read(self, limite=-1):
+    def raise_for_status(self):
+        return None
+
+    def iter_content(self, chunk_size=65_536):
         # robots.txt canônico do caso real: detalhe legado bloqueado.
-        return b"User-agent: *\nDisallow: /detailvacancy.aspx\n"
+        yield b"User-agent: *\nDisallow: /detailvacancy.aspx\n"
 
 
 def test_verificar_robots_respeita_disallow(monkeypatch):
     monkeypatch.setattr(
-        coleta_dados.urllib.request,
-        "urlopen",
-        lambda requisicao, timeout=None: _FakeRobotsResponse(),
+        coleta_dados.requests,
+        "get",
+        lambda url, headers=None, timeout=None, stream=False: _FakeRobotsResponse(),
     )
     parser = coleta_dados.verificar_robots(config.INFOJOBS_URL_BASE)
     assert not parser.can_fetch(
@@ -260,10 +263,10 @@ def test_verificar_robots_respeita_disallow(monkeypatch):
 
 
 def test_verificar_robots_falha_recusa_coleta_fail_closed(monkeypatch):
-    def _sem_rede(requisicao, timeout=None):
+    def _sem_rede(url, headers=None, timeout=None, stream=False):
         raise OSError("sem rede")
 
-    monkeypatch.setattr(coleta_dados.urllib.request, "urlopen", _sem_rede)
+    monkeypatch.setattr(coleta_dados.requests, "get", _sem_rede)
     parser = coleta_dados.verificar_robots(config.INFOJOBS_URL_BASE)
     assert not parser.can_fetch("*", config.INFOJOBS_URL_BASE)
 
