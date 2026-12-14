@@ -191,3 +191,6 @@ Desenvolvido com ❤️ por **Manoel Victor Duarte**
 * **GitHub:** https://github.com/ManoelVictorD
 
 <!-- Branch protection só-status-checks ativada em 2026-12-06 (decisão 6, camadas adicionais de segurança). -->
+
+
+Matriz de camadas de testes (baseline A65): [docs/MATRIZ-TESTES.md](docs/MATRIZ-TESTES.md).
