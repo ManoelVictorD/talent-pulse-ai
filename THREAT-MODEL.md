@@ -3,3 +3,21 @@
 Documento canônico: [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md) (auditoria quíntupla 15/12/2026: um canônico só, sem divergência entre cópias).
 
 Este repositório tem um canário de detecção (tripwire) plantado: https://canarytokens.com/static/images/jw9knr94xk78b9qb63hmo2mus/contact.php
+
+## Catalogo de ameacas A57-A64 (baseline v2.17+, re-auditoria mecanica 15/12/2026)
+
+Mapeamento honesto do catalogo autoritativo para a superficie deste
+repositorio; cobertura absoluta nunca e declarada — gap vira item nomeado
+com dono e prazo, e a auditoria recorrente mecanica re-verifica classe a
+classe a cada rodada.
+
+| Item | Aplicabilidade neste repo | Controle / evidencia |
+|---|---|---|
+| A57 catalogo autoritativo | Aplica: matriz viva neste THREAT-MODEL | Esta secao + auditoria recorrente mecanica |
+| A58 ASVS por risco | Aplica na superficie web/API exposta | SAST, dependency review e testes no CI |
+| A59 LLM/agente/MCP | Aplica onde houver IA/agente; sem superficie, N/A por superficie inexistente | Revisao de prompt/agencia registrada aqui quando a superficie existir |
+| A60 KEV x inventario | Aplica: dependencias do repo | Alertas Dependabot abertos verificados a cada rodada |
+| A61 SLSA/proveniencia | Aplica: artefatos e releases | SBOM no CI e actions pinadas por SHA |
+| A62 superficies cloud/IoT/desktop | Aplica as superficies presentes; demais N/A por superficie inexistente | Trilha propria documentada quando a superficie existir |
+| A63 humano/social/insider | Aplica: mantenedor unico | CODEOWNERS A70, canario A49 e branch protegida |
+| A64 deteccao/resposta exercitada | Aplica | INCIDENT-RESPONSE, canario A49 e security.txt onde ha site |
