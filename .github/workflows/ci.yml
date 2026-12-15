@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.12"
+          python-version: "3.12.16"
       # Os testes importam os módulos reais do repositório, que importam
       # pandas / python-dotenv / beautifulsoup4 / openpyxl — por isso o
       # CI instala requirements.txt (e não só o pytest). Selenium,
@@ -64,7 +64,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.12"
+          python-version: "3.12.16"
       - name: Instalar Bandit
         run: pip install --require-hashes -r requirements-ci.txt
       # -ll: só falhas de severidade média ou alta quebram o build.
@@ -136,7 +136,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.12"
+          python-version: "3.12.16"
       - name: Instalar o pip-audit
         run: pip install --require-hashes -r requirements-ci.txt
       # Bloqueante em qualquer vulnerabilidade conhecida. O
@@ -238,7 +238,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.12"
+          python-version: "3.12.16"
       # Job ISOLADO: instala só o necessário para a verificação do
       # Presidio — sem requirements.txt (sem selenium). O Presidio é
       # opcional e pesado (spaCy + modelo NER); o job de testes

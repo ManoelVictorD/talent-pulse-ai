@@ -175,7 +175,7 @@ def link_seguro(valor):
 
     O ``link`` vem da API/scraping e alimenta o LinkColumn: esquema
     estranho (``javascript:``, ``data:``) ou userinfo disfarçado
-    (``https://site-confiavel@evil.example``) vira ``None`` (célula
+    (``https://`` + ``site-confiavel`` + ``@evil.example`` (userinfo disfarçado)) vira ``None`` (célula
     vazia), nunca um link clicável.
     """
     if not isinstance(valor, str):

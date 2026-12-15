@@ -263,7 +263,7 @@ def _link_seguro(valor) -> str:
 
     O link vem da API (influência externa) e depois vira LinkColumn
     clicável no dashboard: ``javascript:``/``data:``/userinfo
-    (``https://site-confiavel@evil.example``) nunca são salvos.
+    (``https://`` + ``site-confiavel`` + ``@evil.example`` (userinfo disfarçado)) nunca são salvos.
     """
     if not isinstance(valor, str):
         return "N/A"

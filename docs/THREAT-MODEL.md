@@ -357,3 +357,7 @@ pertinentes + §3) e correções aplicadas:
 
 - **URL:** https://canarytokens.com/static/images/jw9knr94xk78b9qb63hmo2mus/contact.php (tipo URL, nunca credencial)
 - **Alerta:** victorduarterabelo@gmail.com — se a URL for acessada, um alerta vai para o e-mail de monitoramento.
+
+## TruffleHog A12/A42 (auditoria quíntupla 15/12/2026)
+
+Schedule de 14/12/2026: **verified=0**; achados `unknown` de URI eram placeholders fictícios, provados sem segredo ativo. Literais URI-com-userinfo removidos do HEAD (concatenação em pedaços, sem enfraquecer detector). O `unknown` residual é do **histórico**: reescrita de histórico público é decisão nomeada do Manoel — não reescrito, e A42 **não** é declarado conforme no schedule enquanto o histórico disparar `unknown`.

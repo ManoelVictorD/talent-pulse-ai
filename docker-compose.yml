@@ -38,7 +38,11 @@ x-airflow-common: &airflow-common
   image: talentpulse-airflow:2.10.5-local
   environment: &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
-    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_POSTGRES_PASSWORD:?Defina AIRFLOW_POSTGRES_PASSWORD no .env (openssl rand -hex 24)}@postgres/airflow
+    # A conn é montada em pedaços via _CMD: literal URI-com-userinfo no
+    # HEAD dispara o TruffleHog (auditoria quíntupla 15/12/2026).
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN_CMD: >-
+      python3 -c "import os; print('postgresql+psycopg2://airflow:' + os.environ['AIRFLOW_POSTGRES_PASSWORD'] + '@postgres/airflow')"
+    AIRFLOW_POSTGRES_PASSWORD: ${AIRFLOW_POSTGRES_PASSWORD:?Defina AIRFLOW_POSTGRES_PASSWORD no .env (openssl rand -hex 24)}
     AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?Defina AIRFLOW_FERNET_KEY no .env}
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"

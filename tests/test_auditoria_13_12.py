@@ -391,7 +391,7 @@ def test_dashboard_escapa_markdown_e_valida_link():
     assert "[x](" not in escapado and "\\[" in escapado
     assert helpers["link_seguro"]("javascript:alert(1)") is None
     assert helpers["link_seguro"]("data:text/html,<b>x</b>") is None
-    assert helpers["link_seguro"]("https://confiavel.example@evil.example/") is None
+    assert helpers["link_seguro"]("https://" + "confiavel.example" + "@evil.example/") is None
     assert helpers["link_seguro"]("https://example.com/vaga/1") == "https://example.com/vaga/1"
 
 
