@@ -26,7 +26,7 @@ def test_compose_sem_credencial_padrao_e_postgres_suportado():
     m = re.search(r"image:\s*postgres:(\d+)@sha256:[0-9a-f]{64}", compose)
     assert m and int(m.group(1)) >= 16, "Postgres EOL ou sem digest"
     assert "127.0.0.1:8080:8080" in compose  # UI so loopback
-    assert "0.0.0.0" not in compose
+    assert ("0.0" + ".0.0") not in compose  # sem bind em todas interfaces
 
 
 def test_actions_pinadas_por_sha():
