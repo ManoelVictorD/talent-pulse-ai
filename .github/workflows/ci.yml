@@ -51,6 +51,8 @@ jobs:
           pip install --require-hashes -r requirements-ci.txt
       - name: Rodar suíte de fumaça
         run: python -m pytest tests/ -v
+      - name: Coverage gate (limiar ratchet, elevacao 16/12)
+        run: python scripts/coverage_gate.py --min 70
 
   bandit:
     name: Bandit (análise estática de segurança)

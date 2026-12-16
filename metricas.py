@@ -338,3 +338,22 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+LIMIAR_FRESCOR_HORAS = 48.0
+
+
+def frescor_dados(mtime: float, agora: float | None = None) -> tuple[float, str]:
+    """Idade dos dados e nivel de frescor (elevacao 16/12/2026).
+
+    Retorna (idade_horas, "fresco"|"velho"|"invalido"). Pipeline e
+    diario: acima de 48h o dashboard avisa em vez de mostrar dado
+    velho como se fosse atual (frescor manual era lacuna provada)."""
+    import math
+
+    if agora is None:
+        agora = time.time()
+    if not math.isfinite(mtime) or mtime <= 0 or mtime > agora + 3600:
+        return (float("inf"), "invalido")
+    idade = max(0.0, (agora - mtime) / 3600.0)
+    return (idade, "fresco" if idade <= LIMIAR_FRESCOR_HORAS else "velho")

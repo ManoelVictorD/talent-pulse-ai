@@ -21,3 +21,15 @@ classe a cada rodada.
 | A62 superficies cloud/IoT/desktop | Aplica as superficies presentes; demais N/A por superficie inexistente | Trilha propria documentada quando a superficie existir |
 | A63 humano/social/insider | Aplica: mantenedor unico | CODEOWNERS A70, canario A49 e branch protegida |
 | A64 deteccao/resposta exercitada | Aplica | INCIDENT-RESPONSE, canario A49 e security.txt onde ha site |
+
+
+## Elevacao 16/12/2026 — compose, frescor e testes
+- Segredos do compose so via env obrigatoria (`:?`), sem credencial
+  padrao; Postgres 16 pinado por digest (suportado, EOL 2028-11;
+  Airflow 2.10.5 suporta ate o 16 — subir de major exige subir o
+  Airflow junto, registrado como trilha, nao salto cego). Guardas
+  automatizadas em tests/test_elevacao_2026_12_16.py.
+- Frescor dos dados no dashboard: acima de 48h, aviso de dados
+  desatualizados (metricas.frescor_dados) em vez de silencio.
+- Coverage gate no CI + camadas da matriz (property/mutacao/
+  performance/carga/a11y estatica/snapshot/backup-restore).

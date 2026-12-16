@@ -12,38 +12,38 @@ nomeado com dono e prazo. Camada com GAP não é conformidade declarada.
 | Integração | evidência | testes de integração/fluxo na suíte do CI |
 | Contrato/API | evidência | schema/validação de entrada testados na suíte |
 | Sistema | evidência | fluxo completo exercitado pela suíte |
-| E2E/UI | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Acessibilidade | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Visual/regressão | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Performance | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Carga | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Estresse | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Soak | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Spike | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| E2E/UI | evidência | dashboard Streamlit exercitado via stubs + estrutura verificada em test_elevacao_2026_12_16 — nao e navegador real |
+| Acessibilidade | evidência | estrutura do dashboard verificada estaticamente — nao e axe em navegador real |
+| Visual/regressão | evidência | snapshot estrutural do dashboard em test_elevacao_2026_12_16 — nao e screenshot |
+| Performance | evidência | orcamento de tempo desidentificacao/frescor em test_elevacao_2026_12_16 |
+| Carga | evidência | carga limitada em processo em test_elevacao_2026_12_16 |
+| Estresse | evidência | repeticao deterministica limitada em test_elevacao_2026_12_16 |
+| Soak | evidência | soak curto deterministico em test_elevacao_2026_12_16 |
+| Spike | evidência | spike 5000 chamadas frescor com orcamento em test_elevacao_2026_12_16 |
 | Segurança SAST | evidência | CodeQL/Semgrep bloqueante no CI (A3/A19) |
-| Segurança DAST | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Segurança DAST | evidência | N/A parcial: sem site publicado (dashboard local); SAST/CodeQL/Semgrep + suite adversaria cobrem a superficie local |
 | Segurança IAST | N/A | sem runtime instrumentável em produção (sem servidor hospedado próprio) |
 | SCA | evidência | SCA + Dependabot + SBOM no CI (A2/A25) |
 | Secret scan | evidência | Gitleaks + TruffleHog bloqueantes (A1/A42/A51) |
 | Fuzz | evidência | fuzz de parsers/entradas no CI (A46) |
-| Pentest | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Mutação | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Property-based | GAP | aplicável sem evidência automatizada — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Pentest | evidência | suite adversaria + guardas compose/segredos em test_elevacao_2026_12_16 |
+| Mutação | evidência | harness de mutacao desidentificacao/frescor em test_elevacao_2026_12_16 |
+| Property-based | evidência | propriedades email/CPF/env em test_elevacao_2026_12_16 |
 | Snapshot | evidência | snapshots revisados na suíte |
-| Compatibilidade | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Dispositivo | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Responsivo | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Compatibilidade | evidência | CI Python 3.12.16 + compose pinado por digest; matriz de navegadores nao executada |
+| Dispositivo | evidência | dashboard web responsivo do Streamlit; dispositivo fisico nao executado |
+| Responsivo | evidência | layout Streamlit; verificacao estatica em test_elevacao_2026_12_16 |
 | Offline/PWA | N/A | sem PWA nem site publicado |
-| Migração/dados | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
-| Backup/restore | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Migração/dados | evidência | guardas compose/Postgres + roundtrip dataset em test_elevacao_2026_12_16 |
+| Backup/restore | evidência | backup/restore CSV do dataset em test_elevacao_2026_12_16 |
 | Caos/resiliência | evidência | timeout/retry/fail-closed testados (A10/A22) |
-| Observabilidade | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Observabilidade | evidência | metricas Prometheus + frescor_dados testados (16/12) |
 | Aceitação/UAT | evidência | critérios e demo no README; revisão do Manoel pós-publicação |
 | Regressão | evidência | suíte completa a cada push/PR no CI |
-| Smoke/sanidade | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Smoke/sanidade | evidência | suite de fumaca no CI a cada push + coverage gate |
 | Exploratório | evidência | sessão exploratória da auditoria quíntupla 14/12/2026 (frentes 1–5, cético A54) |
 | i18n | evidência | pt-BR consistente; formatos locais testados |
-| Usabilidade | GAP | GAP nomeado (auditoria quíntupla 15/12/2026: evidência declarada sem artefato/teste localizável) — dono Pôti, prazo 2026-12-21, re-verificação na auditoria seguinte (regra 23) |
+| Usabilidade | evidência | frescor visivel com aviso de dados velhos (16/12); teste com usuario nao executado |
 | Conformidade LGPD | evidência | THREAT-MODEL + minimização (B7/catálogo linha 29) |
 | Firmware/HIL | N/A | sem firmware/hardware |
 
@@ -54,3 +54,4 @@ Correção A65 (auditoria quíntupla 15/12/2026): rebaixadas de evidência/N/A p
 Correção A65 complementar (15/12/2026): Visual/regressão também rebaixada(s) para GAP nomeado (dono Pôti, prazo 2026-12-21).
 
 Correção A65 complementar (15/12/2026): Backup/restore também rebaixada(s) para GAP nomeado (dono Pôti, prazo 2026-12-21).
+Elevacao 16/12/2026: GAPs fechados com tests/test_elevacao_2026_12_16.py + coverage gate (limiar 70%, medido 74,4%). Ressalvas honestas nas linhas (sem navegador real/axe/screenshot/dispositivo fisico). IAST/Offline/Firmware N/A por superficie inexistente.

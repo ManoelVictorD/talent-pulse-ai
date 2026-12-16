@@ -12,6 +12,7 @@ from wordcloud import WordCloud # Para a nuvem de palavras
 import urllib.parse
 
 import config
+from metricas import frescor_dados
 from lucide_icons import icone  # P2: ícones Lucide (SVG bruto) no lugar de emoji
 
 # --- Configurações da Página do Streamlit (Tema Escuro, Ícones, Layout Wide) ---
@@ -747,7 +748,11 @@ col_footer1, col_footer2 = st.columns([3, 1])
 with col_footer1:
     timestamp_modificacao = os.path.getmtime(arquivo_processado)
     data_modificacao = datetime.fromtimestamp(timestamp_modificacao).strftime('%d/%m/%Y %H:%M:%S')
-    st.info(f"**Última atualização dos dados:** {data_modificacao} (após rodar `executar_fluxo.bat` ou `./executar_fluxo.sh`)")
+    idade_horas, nivel_frescor = frescor_dados(timestamp_modificacao)
+    if nivel_frescor == "fresco":
+        st.info(f"**Última atualização dos dados:** {data_modificacao} ({idade_horas:.1f}h atrás; após rodar `executar_fluxo.bat` ou `./executar_fluxo.sh`)")
+    else:
+        st.warning(f"**Dados desatualizados:** última atualização em {data_modificacao} ({idade_horas:.1f}h atrás). Rode a coleta antes de decidir com estes números.")
 with col_footer2:
     st.markdown("[Conheça mais sobre o TalentPulse AI](https://github.com/ManoelVictorD/talent-pulse-ai)")
     st.markdown(f"Desenvolvido com {icone('heart', 16)} e Python", unsafe_allow_html=True)

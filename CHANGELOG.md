@@ -8,6 +8,16 @@ O detalhe da auditoria e das fases anteriores está em
 
 ## [Unreleased]
 
+### Adicionado (elevacao 16/12/2026)
+- Frescor dos dados no dashboard (aviso acima de 48h), coverage gate
+  no CI (limiar 70%) e camadas da matriz em
+  tests/test_elevacao_2026_12_16.py (guardas compose/Postgres,
+  property/mutacao/performance/backup-restore).
+
+### Corrigido (elevacao 16/12/2026)
+- THREAT-MODEL nao afirma mais credencial padrao do Airflow
+  (inexistente: segredos obrigatorios via env, Postgres 16 digest).
+
 ### Corrigido
 
 - **Auditoria 13/12/2026 (frente 5):** `requirements.txt` alinhado ao

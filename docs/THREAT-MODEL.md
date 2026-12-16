@@ -25,7 +25,7 @@
 | A1 | Dados pessoais nos resumos das vagas (e-mail e telefone do recrutador, CPF, nomes) | **Crítico (LGPD).** O resumo bruto pode conter dados pessoais; se chegarem ao dataset processado — ou ao Git — há exposição de dado pessoal e obrigação de resposta (LGPD, arts. 18 e 48). |
 | A2 | Dataset processado (`data/vagas_infojobs_processadas.xlsx`) | Alto. É o que o dashboard lê e o que seria publicado por engano. Sem desidentificação, carrega os dados de A1. |
 | A3 | Chave da Adzuna (`TALENTPULSE_ADZUNA_APP_ID` + `TALENTPULSE_ADZUNA_APP_KEY`) | Médio. Chave gratuita, sem pagamento associado e sem acesso a dados sensíveis; o dano é o consumo da cota gratuita do operador e chamadas em nome dele. |
-| A4 | Chave Fernet do Airflow (`AIRFLOW_FERNET_KEY`) + credenciais do admin local (`airflow`/`airflow`) | Médio. A Fernet protege senhas e tokens do Airflow; o admin local só existe no `docker-compose.yml` de desenvolvimento. Nenhum dos dois sai da máquina do operador. |
+| A4 | Chave Fernet do Airflow (`AIRFLOW_FERNET_KEY`) + credenciais do admin local (senha obrigatoria via `AIRFLOW_ADMIN_PASSWORD` no `.env`, sem padrao conhecido — compose recusa subir sem ela) | Médio. A Fernet protege senhas e tokens do Airflow; o admin local só existe no `docker-compose.yml` de desenvolvimento. Nenhum dos dois sai da máquina do operador. |
 | A5 | Código-fonte e histórico do Git | Médio. Vazamento de chave (A3/A4) no histórico compromete a chave para sempre (é preciso revogar, não apagar). Vazamento de `data/` no histórico vaza A1. |
 | A6 | Disponibilidade da coleta (APIs + Infojobs) | Baixo–Médio. Um bloqueio por abuso (rate limit, IP banido) ou uma mudança de layout para a coleta; não há perda financeira, mas o pipeline para. |
 
