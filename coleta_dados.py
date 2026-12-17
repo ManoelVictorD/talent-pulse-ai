@@ -29,6 +29,7 @@ import urllib.parse
 import urllib.request
 import urllib.robotparser
 from datetime import datetime
+from typing import Any
 
 import pandas as pd
 from bs4 import BeautifulSoup
@@ -49,14 +50,14 @@ logger = config.setup_logging()
 # Seletores da página de resultados do Infojobs. Se o site mudar o layout,
 # estes são os únicos pontos a ajustar — o restante do código não depende
 # de classes específicas.
-SELETOR_CARDS = ("div", {"class": "js_rowCard"})
+SELETOR_CARDS: tuple[str, dict[str, Any]] = ("div", {"class": "js_rowCard"})
 SELETOR_LINK_TITULO = ("a", {"class": "text-decoration-none"})
 SELETOR_TITULO_H2 = ("h2", {"class": "h3 font-weight-bold text-body mb-8"})
 SELETOR_EMPRESA = ("div", {"class": "text-body"})
 SELETOR_LOCALIZACAO = ("div", {"class": "small text-medium mr-24"})
 
 # Seletores da descrição na página de detalhes, em ordem de preferência.
-SELETORES_DESCRICAO = [
+SELETORES_DESCRICAO: list[tuple[str, dict[str, Any]]] = [
     ("p", {"class": "mb-16 text-break white-space-pre-line"}),
     ("div", {"class": "my-24 text-medium white-space-pre-line"}),
     ("div", {"class": "box-body text-body"}),
