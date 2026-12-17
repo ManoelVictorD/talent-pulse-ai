@@ -15,7 +15,7 @@ nomeado com dono e prazo. Camada com GAP não é conformidade declarada.
 | E2E/UI | evidência | dashboard Streamlit exercitado via stubs + estrutura verificada em test_elevacao_2026_12_16 — nao e navegador real |
 | Acessibilidade | evidência | estrutura do dashboard verificada estaticamente — nao e axe em navegador real |
 | Visual/regressão | evidência | snapshot estrutural do dashboard em test_elevacao_2026_12_16 — nao e screenshot |
-| Performance | evidência | orcamento de tempo desidentificacao/frescor em test_elevacao_2026_12_16 |
+| Performance | evidência | scripts/performance_budget.py + .json (tamanho 157711 bytes medido, budget 181368; runtime desidentificar/frescor medido) no CI, reprova no estouro |
 | Carga | evidência | carga limitada em processo em test_elevacao_2026_12_16 |
 | Estresse | evidência | repeticao deterministica limitada em test_elevacao_2026_12_16 |
 | Soak | evidência | soak curto deterministico em test_elevacao_2026_12_16 |
@@ -27,7 +27,7 @@ nomeado com dono e prazo. Camada com GAP não é conformidade declarada.
 | Secret scan | evidência | Gitleaks + TruffleHog bloqueantes (A1/A42/A51) |
 | Fuzz | evidência | fuzz de parsers/entradas no CI (A46) |
 | Pentest | evidência | suite adversaria + guardas compose/segredos em test_elevacao_2026_12_16 |
-| Mutação | evidência | harness de mutacao desidentificacao/frescor em test_elevacao_2026_12_16 |
+| Mutação | evidência | scripts/mutation_check.py (6 mutantes metricas/privacidade/config, break=100, job agendado em fuzz.yml) |
 | Property-based | evidência | propriedades email/CPF/env em test_elevacao_2026_12_16 |
 | Snapshot | evidência | snapshots revisados na suíte |
 | Compatibilidade | evidência | CI Python 3.12.16 + compose pinado por digest; matriz de navegadores nao executada |
@@ -55,3 +55,9 @@ Correção A65 complementar (15/12/2026): Visual/regressão também rebaixada(s)
 
 Correção A65 complementar (15/12/2026): Backup/restore também rebaixada(s) para GAP nomeado (dono Pôti, prazo 2026-12-21).
 Elevacao 16/12/2026: GAPs fechados com tests/test_elevacao_2026_12_16.py + coverage gate (limiar 70%, medido 74,4%). Ressalvas honestas nas linhas (sem navegador real/axe/screenshot/dispositivo fisico). IAST/Offline/Firmware N/A por superficie inexistente.
+Correção 17/12/2026 (auditoria quíntupla, frente B): coverage com
+threshold fail_under=70 em pyproject.toml (ratchet, medido 74,4%)
+executado no CI via scripts/coverage_gate.py --coverage; mutação
+com break=100 agendada; performance budget medido que reprova.
+Snapshot local (piso-snapshot-sincronia) segue aguardando
+confirmação expressa do Manoel para clones — não clonado.

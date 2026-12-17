@@ -8,6 +8,13 @@ O detalhe da auditoria e das fases anteriores está em
 
 ## [Unreleased]
 
+### Corrigido (auditoria quíntupla 17/12/2026, frente B)
+- Coverage com threshold `fail_under = 70` em `pyproject.toml`
+  (ratchet medido 74,4%), executado no CI com `--coverage`.
+- Mutação dirigida com break=100 (`scripts/mutation_check.py`,
+  job agendado em `fuzz.yml`) e performance budget medido que
+  reprova (`scripts/performance_budget.py`).
+
 ### Adicionado (elevacao 16/12/2026)
 - Frescor dos dados no dashboard (aviso acima de 48h), coverage gate
   no CI (limiar 70%) e camadas da matriz em

@@ -32,3 +32,20 @@ jobs:
       # atheris pinado com hash (A36/PinnedDependencies, 15/12/2026)
       - run: pip install --require-hashes -r requirements-fuzz.txt
       - run: python fuzz/fuzz_target.py fuzz/corpus -max_total_time=60 -rss_limit_mb=2048
+  mutacao:
+    name: Mutação (break 100, A83)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v5
+        with:
+          python-version: '3.12.16'
+      - run: pip install --require-hashes -r requirements.lock
+      - run: pip install --require-hashes -r requirements-ci.txt
+      - name: Mutação dirigida (thresholds break = 100)
+        run: python scripts/mutation_check.py

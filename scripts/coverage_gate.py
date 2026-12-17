@@ -5,7 +5,9 @@ Roda a suite pytest sob o tracer da stdlib, conta linhas executaveis
 vs executadas nos modulos de producao e falha abaixo do limiar
 (ratchet: o limiar so sobe). Elevacao 16/12/2026 — coverage sem
 threshold era lacuna provada; nenhuma dependencia nova entra no lock.
-Uso: python scripts/coverage_gate.py --min 70
+Uso: python scripts/coverage_gate.py --coverage
+(o threshold vem de [tool.coverage.report] fail_under no
+pyproject.toml — ratchet medido, A82/F61; --min sobrescreve)
 """
 import argparse
 import os
@@ -18,8 +20,16 @@ TARGETS = ["analise_dados.py", "coleta_dados.py", "config.py", "dashboard_app.py
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--min", type=float, required=True, dest="minimo")
+    parser.add_argument("--coverage", action="store_true",
+                        help="executa a medição de coverage com threshold")
+    parser.add_argument("--min", type=float, default=None, dest="minimo",
+                        help="sobrescreve o fail_under do pyproject.toml")
     args = parser.parse_args()
+    if args.minimo is None:
+        import tomllib
+        with open(os.path.join(ROOT, "pyproject.toml"), "rb") as fh:
+            args.minimo = float(
+                tomllib.load(fh)["tool"]["coverage"]["report"]["fail_under"])
     os.chdir(ROOT)
     if ROOT not in sys.path:
         sys.path.insert(0, ROOT)

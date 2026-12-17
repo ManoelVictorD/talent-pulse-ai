@@ -125,3 +125,22 @@ def test_caos_entradas_invalidas():
     assert privacidade.desidentificar_texto("", usar_presidio=False) == ""
     assert privacidade.desidentificar_texto(None, usar_presidio=False) is None
     assert metricas.frescor_dados(-1, 100)[1] == "invalido"
+
+
+# --- Fronteiras (mutantes vivos viram teste — 17/12/2026) --------------------
+def test_frescor_fronteira_48h_exata_e_fresco():
+    agora = 1_800_000_000.0
+    assert metricas.frescor_dados(agora - 48 * 3600, agora)[1] == "fresco"
+    assert metricas.frescor_dados(agora - 48 * 3600 - 1, agora)[1] == "velho"
+
+
+def test_env_int_fronteiras_e_env_bool(monkeypatch):
+    monkeypatch.setenv("TALENTPULSE_TESTE_FRONTEIRA", "1")
+    assert config._env_int("TALENTPULSE_TESTE_FRONTEIRA", 3, minimo=1, maximo=10) == 1
+    monkeypatch.setenv("TALENTPULSE_TESTE_FRONTEIRA", "10")
+    assert config._env_int("TALENTPULSE_TESTE_FRONTEIRA", 3, minimo=1, maximo=10) == 10
+    for valor in ("1", "true", "sim", "yes", "YES"):
+        monkeypatch.setenv("TALENTPULSE_TESTE_BOOL", valor)
+        assert config._env_bool("TALENTPULSE_TESTE_BOOL") is True
+    monkeypatch.setenv("TALENTPULSE_TESTE_BOOL", "nao")
+    assert config._env_bool("TALENTPULSE_TESTE_BOOL") is False

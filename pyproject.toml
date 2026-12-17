@@ -1,0 +1,22 @@
+# Configuração das ferramentas de qualidade (auditoria quíntupla
+# 17/12/2026, frente B). O coverage gate próprio
+# (scripts/coverage_gate.py, stdlib trace — sem dependência nova no
+# lock com hashes) lê o fail_under daqui: threshold ratchet medido
+# (74,4% em 16/12/2026; piso 70 com margem de ambiente registrada —
+# só sobe, nunca desce). Abaixo do fail_under o CI reprova.
+[tool.coverage.run]
+source = [
+    "analise_dados",
+    "coleta_dados",
+    "config",
+    "dashboard_app",
+    "fontes_api",
+    "lucide_icons",
+    "metricas",
+    "privacidade",
+    "processamento_dados",
+]
+
+[tool.coverage.report]
+fail_under = 70
+show_missing = true
