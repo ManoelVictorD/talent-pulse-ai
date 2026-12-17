@@ -23,7 +23,7 @@ st.set_page_config(
     # um ícone da interface (esses viraram Lucide — ver lucide_icons.py).
     page_icon="⚡", # Ícone de relâmpago para um toque futurista
     layout="wide", # Usa a largura total da tela
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="auto"  # auto: recolhe no celular (auditoria 17/12)
 )
 
 # ### MELHORIA: Estilo CSS Global para um Tema Escuro mais coeso e moderno.
@@ -48,12 +48,12 @@ st.markdown("""
     section[data-testid="stSidebar"] h1,
     section[data-testid="stSidebar"] h2,
     section[data-testid="stSidebar"] h3 {
-        color: #8c8c8c; /* Um cinza mais suave para títulos de seção */
+        color: #c9d1d9; /* Contraste AA sobre #161b22 (era #8c8c8c, reprovado no axe 17/12) */
     }
     /* Métrica do Streamlit (valores numéricos grandes) */
     [data-testid="stMetricValue"] {
         color: #00ff8c; /* Verde neon para os valores principais */
-        font-size: 2.5em; /* Aumentar o tamanho */
+        font-size: clamp(1.4rem, 3.2vw, 2.2rem); /* sem truncar no tablet (17/12) */
         font-weight: bold;
     }
     [data-testid="stMetricLabel"] {
@@ -100,6 +100,18 @@ st.markdown("""
     }
     p {
         color: #e6edf3; /* Cor padrão para parágrafos */
+    }
+    /* Valor escolhido/placeholder dos filtros: o tema padrão claro do
+       Streamlit deixava o texto quase invisível sobre o fundo escuro
+       (axe color-contrast, auditoria 17/12). */
+    [data-testid="stSelectbox"] [data-baseweb="select"] *,
+    [data-testid="stMultiSelect"] [data-baseweb="select"] * {
+        color: #e6edf3 !important;
+    }
+    [data-testid="stSelectbox"] input::placeholder,
+    [data-testid="stMultiSelect"] input::placeholder {
+        color: #9fb3c8 !important;
+        opacity: 1;
     }
     [data-testid="stAlert"] { /* Mensagens de alerta, info, erro */
         background-color: #161b22;
@@ -336,7 +348,10 @@ selected_localizacao = st.sidebar.selectbox("Filtre por Localização Específic
 
 # Filtro 4: Tecnologias (Multiselect para múltiplas escolhas)
 todas_tecnologias_unicas = sorted(list(set(tech for sublist in df_vagas['tecnologias_encontradas_list'] for tech in sublist if tech))) # ### MELHORIA: Filtrar vazios
-selected_tecnologias = st.sidebar.multiselect("Filtre por Tecnologias:", todas_tecnologias_unicas)
+selected_tecnologias = st.sidebar.multiselect(
+    "Filtre por Tecnologias:", todas_tecnologias_unicas,
+    placeholder="Escolha as tecnologias",
+)
 
 
 # --- Aplicação dos Filtros ao DataFrame ---
@@ -374,13 +389,13 @@ with st.container(border=True):
     # Apenas para fins de demonstração, o delta é a diferença para o total não filtrado
     delta_vagas = len(df_filtrado) - len(df_vagas_original)
     
-    display_metric(col1, "Total de Vagas Filtradas", len(df_filtrado), delta=delta_vagas, delta_color="inverse" if delta_vagas < 0 else "normal") 
+    display_metric(col1, "Total de Vagas Filtradas", len(df_filtrado), delta=delta_vagas if delta_vagas != 0 else None, delta_color="inverse" if delta_vagas < 0 else "normal") 
     
     # Média de tecnologias por vaga — guarda contra listas vazias
     # (np.mean([]) devolve nan com RuntimeWarning).
     contagens_tech = [len(t) for t in df_filtrado["tecnologias_encontradas_list"]]
     media_tecnologias = float(np.mean(contagens_tech)) if contagens_tech else 0.0
-    display_metric(col2, "Média de Tecnologias por Vaga", f"{media_tecnologias:.1f}")
+    display_metric(col2, "Tecnologias/Vaga (média)", f"{media_tecnologias:.1f}")
 
     # Resumo válido = texto presente e fora da lista de marcadores de falha.
     resumo_valido = (
@@ -393,7 +408,7 @@ with st.container(border=True):
     vagas_com_resumo_filtradas = df_filtrado[resumo_valido]
     # Previne divisão por zero
     percentual_resumo = (len(vagas_com_resumo_filtradas) / len(df_filtrado)) * 100 if len(df_filtrado) > 0 else 0
-    display_metric(col3, "Vagas com Resumo Completo", f"{len(vagas_com_resumo_filtradas)} ({percentual_resumo:.1f}%)")
+    display_metric(col3, "Vagas com Resumo", f"{len(vagas_com_resumo_filtradas)} ({percentual_resumo:.1f}%)")
     display_metric(col4, "Empresas Únicas", df_filtrado['empresa'].nunique())
 
 st.markdown("---")
@@ -440,7 +455,7 @@ with col_graf1: # Gráfico 1: Vagas por Localização
         ax_loc.set_xticklabels(contagem_localizacao.head(10).index, rotation=45, ha="right")
         rotular_barras(ax_loc)
         plt.tight_layout()
-        st.pyplot(fig_loc)
+        st.pyplot(fig_loc, alt="Gráfico de barras: top 10 localizações com vagas (números na alternativa em texto abaixo)")
         plt.close(fig_loc)
         st.markdown(texto_alternativo(contagem_localizacao.head(10)))
     else:
@@ -466,7 +481,7 @@ with col_graf2: # Gráfico 2: Top 10 Tecnologias Mais Procuradas
         ax_tech.set_xticklabels(df_tecnologias["Tecnologia"], rotation=45, ha="right")
         rotular_barras(ax_tech)
         plt.tight_layout()
-        st.pyplot(fig_tech)
+        st.pyplot(fig_tech, alt="Gráfico de barras: top 10 tecnologias mais procuradas (números na alternativa em texto abaixo)")
         plt.close(fig_tech)
         st.markdown(texto_alternativo(pd.Series(dict(contagem_tecnologias.most_common(10)))))
     else:
@@ -504,7 +519,7 @@ with col_graf3: # Gráfico 3: Níveis de Experiência
         ax_nivel.set_xlabel('Nível de Experiência')
         ax_nivel.set_ylabel('Número de Vagas')
         plt.tight_layout()
-        st.pyplot(fig_nivel)
+        st.pyplot(fig_nivel, alt="Gráfico de barras: vagas por nível de experiência, com percentuais (números na alternativa em texto abaixo)")
         plt.close(fig_nivel)
         st.markdown(texto_alternativo(contagem_nivel))
     else:
@@ -539,7 +554,7 @@ with col_graf4: # Gráfico 4: Modalidades de Trabalho
             ax_modalidade.axis('equal')
             ax_modalidade.set_title('Proporção de Vagas por Modalidade (Filtrado)')
             plt.tight_layout()
-            st.pyplot(fig_modalidade)
+            st.pyplot(fig_modalidade, alt="Gráfico de rosca: proporção de vagas por modalidade de trabalho (números na alternativa em texto abaixo)")
             plt.close(fig_modalidade)
             st.markdown(texto_alternativo(contagem_modalidade))
         else:
@@ -559,7 +574,7 @@ with col_graf5:
     if texto_tecnologias.strip():
         try:
             wordcloud = WordCloud(width=800, height=400, background_color='#0d1117', colormap=PALETA_CATEGORIAS, # Paleta ColorBrewer (a11y)
-                                  max_words=100, contour_color='#00aaff',
+                                  max_words=100, contour_color='#00aaff', margin=14,
                                   collocations=False
                                   ).generate(texto_tecnologias)
             
@@ -568,7 +583,7 @@ with col_graf5:
             ax_wc.axis('off')
             ax_wc.set_title('Frequência de Tecnologias')
             plt.tight_layout()
-            st.pyplot(fig_wc)
+            st.pyplot(fig_wc, alt="Nuvem de palavras das tecnologias mais comuns (contagem na alternativa em texto abaixo)")
             plt.close(fig_wc)
             # A nuvem não tem números: a alternativa em texto é a contagem.
             st.markdown(texto_alternativo(pd.Series(dict(contagem_tecnologias.most_common(10)))))
@@ -623,7 +638,7 @@ with col_graf6:
                 title_font_color="#00aaff", # Cor do título
                 plot_bgcolor="#161b22", # Fundo do gráfico
                 paper_bgcolor="#0d1117", # Fundo geral
-                xaxis=dict(showgrid=True, gridcolor='#30363d'), # Grade do eixo X
+                xaxis=dict(showgrid=True, gridcolor='#30363d', tickformat='%d/%m/%Y'), # Grade do eixo X, data pt-BR
                 yaxis=dict(showgrid=True, gridcolor='#30363d')  # Grade do eixo Y
             )
             
@@ -631,7 +646,7 @@ with col_graf6:
             st.markdown(texto_alternativo(
                 pd.Series(
                     df_tendencia_completo["Número de Vagas"].tolist(),
-                    index=df_tendencia_completo["Data da Coleta"].astype(str),
+                    index=[d.strftime("%d/%m/%Y") for d in df_tendencia_completo["Data da Coleta"]],
                 )
             ))
         else:
@@ -691,7 +706,7 @@ with st.expander("Clique para ver o Heatmap de Tecnologias por Localização", e
                 ax_heatmap.set_ylabel('Tecnologia')
                 plt.xticks(rotation=45, ha='right')
                 plt.tight_layout()
-                st.pyplot(fig_heatmap)
+                st.pyplot(fig_heatmap, alt="Heatmap de frequência de tecnologias por localização (maiores valores na alternativa em texto abaixo)")
                 plt.close(fig_heatmap)
                 # Alternativa em texto: as 5 células com mais vagas.
                 top_celulas = heatmap_data.stack().sort_values(ascending=False).head(5)

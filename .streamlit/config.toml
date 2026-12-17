@@ -19,3 +19,19 @@ maxUploadSize = 10
 
 [browser]
 gatherUsageStats = false
+
+# Tema escuro de verdade (auditoria especializada 17/12): sem [theme], o
+# Streamlit sobe no tema claro padrão e só o CSS customizado escurecia o
+# fundo — o valor dos filtros ficava quase invisível (axe color-contrast)
+# e a barra de ferramentas branca quebrava o tema. As cores são as mesmas
+# já usadas no CSS de dashboard_app.py.
+[theme]
+base = "dark"
+primaryColor = "#00aaff"
+backgroundColor = "#0d1117"
+secondaryBackgroundColor = "#161b22"
+textColor = "#e6edf3"
+
+# Sem opções de desenvolvedor (Stop/Deploy) para quem só visualiza.
+[client]
+toolbarMode = "viewer"

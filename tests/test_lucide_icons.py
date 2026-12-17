@@ -100,8 +100,8 @@ def test_dashboard_titulos_com_icone_lucide_e_texto():
     # e o rótulo ficou só texto (sem ícone, sem emoji).
     for rotulo in [
         '"Total de Vagas Filtradas"',
-        '"Média de Tecnologias por Vaga"',
-        '"Vagas com Resumo Completo"',
+        '"Tecnologias/Vaga (média)"',
+        '"Vagas com Resumo"',
         '"Empresas Únicas"',
     ]:
         assert rotulo in DASHBOARD, f"rótulo de métrica ausente: {rotulo}"
