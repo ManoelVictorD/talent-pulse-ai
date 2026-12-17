@@ -3,8 +3,7 @@ import pandas as pd
 import os
 from collections import Counter
 import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle
-from typing import cast
+from typing import TYPE_CHECKING, cast
 import seaborn as sns
 import numpy as np
 from datetime import datetime
@@ -27,6 +26,9 @@ st.set_page_config(
     layout="wide", # Usa a largura total da tela
     initial_sidebar_state="auto"  # auto: recolhe no celular (auditoria 17/12)
 )
+
+if TYPE_CHECKING:  # só para o mypy; em runtime o stub de teste não é pacote
+    from matplotlib.patches import Rectangle
 
 # ### MELHORIA: Estilo CSS Global para um Tema Escuro mais coeso e moderno.
 # Usa apenas seletores estáveis: data-testid do Streamlit e seletores de
@@ -508,7 +510,7 @@ with col_graf3: # Gráfico 3: Níveis de Experiência
         sns.barplot(x='Nível', y='Número de Vagas', data=df_nivel_percent, hue='Nível', legend=False, palette=PALETA_SEQUENCIAL, order=ordem_niveis, ax=ax_nivel)
         
         for patch in ax_nivel.patches:
-            p = cast(Rectangle, patch)
+            p = cast("Rectangle", patch)
             height = p.get_height()
             if height > 0:
                 ax_nivel.annotate(f'{height/total_niveis:.1%}', 
