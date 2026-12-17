@@ -364,7 +364,7 @@ def extrair_resumo(
         soup_detalhe = BeautifulSoup(driver.page_source, "html.parser")
         descricao = None
         for seletor in SELETORES_DESCRICAO:
-            descricao = soup_detalhe.find(*seletor)
+            descricao = soup_detalhe.find(seletor[0], seletor[1])
             if descricao is not None:
                 break
         if descricao is not None:
@@ -450,7 +450,7 @@ def coletar() -> list[dict]:
                 fechar_popup_confirmacao(driver)
 
             soup = BeautifulSoup(driver.page_source, "html.parser")
-            cards = soup.find_all(*SELETOR_CARDS)
+            cards = soup.find_all(SELETOR_CARDS[0], SELETOR_CARDS[1])
             logger.info("Encontrados %d cards na página %d.", len(cards), pagina)
             if not cards:
                 logger.warning(

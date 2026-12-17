@@ -3,6 +3,8 @@ import pandas as pd
 import os
 from collections import Counter
 import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+from typing import cast
 import seaborn as sns
 import numpy as np
 from datetime import datetime
@@ -505,7 +507,8 @@ with col_graf3: # Gráfico 3: Níveis de Experiência
         
         sns.barplot(x='Nível', y='Número de Vagas', data=df_nivel_percent, hue='Nível', legend=False, palette=PALETA_SEQUENCIAL, order=ordem_niveis, ax=ax_nivel)
         
-        for p in ax_nivel.patches:
+        for patch in ax_nivel.patches:
+            p = cast(Rectangle, patch)
             height = p.get_height()
             if height > 0:
                 ax_nivel.annotate(f'{height/total_niveis:.1%}', 
@@ -543,8 +546,8 @@ with col_graf4: # Gráfico 4: Modalidades de Trabalho
 
         if valid_sizes.size > 0:
             colors = sns.color_palette(PALETA_CATEGORIAS, len(valid_labels)) 
-            wedges, texts, autotexts = ax_modalidade.pie(valid_sizes, labels=valid_labels, autopct='%1.1f%%', startangle=90, colors=colors,
-                                                         pctdistance=0.85, wedgeprops=dict(width=0.4))
+            wedges, texts, autotexts = cast(tuple, ax_modalidade.pie(valid_sizes, labels=valid_labels, autopct='%1.1f%%', startangle=90, colors=colors,
+                                                         pctdistance=0.85, wedgeprops=dict(width=0.4)))
             
             for autotext in autotexts:
                 autotext.set_color('white')
