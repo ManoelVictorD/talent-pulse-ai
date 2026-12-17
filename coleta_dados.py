@@ -420,7 +420,7 @@ def coletar() -> list[dict]:
     driver: webdriver.Chrome | None = None
     try:
         driver = criar_driver()
-        url_pagina = config.INFOJOBS_URL_BASE
+        url_pagina: str | None = config.INFOJOBS_URL_BASE
         pagina = 1
         while url_pagina and pagina <= config.MAX_PAGINAS:
             logger.info("Coletando página %d de resultados.", pagina)

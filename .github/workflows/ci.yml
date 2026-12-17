@@ -49,6 +49,8 @@ jobs:
         run: |
           pip install --require-hashes -r requirements.lock
           pip install --require-hashes -r requirements-ci.txt
+      - name: Typecheck (mypy, A107)
+        run: mypy analise_dados.py coleta_dados.py config.py dashboard_app.py fontes_api.py lucide_icons.py metricas.py privacidade.py processamento_dados.py
       - name: Rodar suíte de fumaça
         run: python -m pytest tests/ -v
       - name: Coverage gate (threshold fail_under no pyproject.toml, A82)

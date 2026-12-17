@@ -318,7 +318,7 @@ COLUNAS_OBRIGATORIAS_ANALISE = [
 
 def setup_logging(level: str | None = None) -> logging.Logger:
     """Configura logging com formato único para todos os scripts."""
-    nome_nivel = (level or os.getenv("TALENTPULSE_LOG_LEVEL", "INFO")).upper()
+    nome_nivel = (level or os.getenv("TALENTPULSE_LOG_LEVEL") or "INFO").upper()
     nivel = getattr(logging, nome_nivel, logging.INFO)
     logging.basicConfig(
         level=nivel,

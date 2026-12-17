@@ -283,11 +283,11 @@ def _link_seguro(valor) -> str:
 
 
 def _vaga(
-    titulo: str,
-    empresa: str,
-    localizacao: str,
-    link: str,
-    resumo: str,
+    titulo: object,
+    empresa: object,
+    localizacao: object,
+    link: object,
+    resumo: object,
     fonte: str,
     data_coleta: str | None = None,
 ) -> dict:

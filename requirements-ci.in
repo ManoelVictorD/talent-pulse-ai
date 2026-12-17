@@ -1,3 +1,4 @@
 bandit
 pip-audit
 pytest
+mypy==1.19.0
