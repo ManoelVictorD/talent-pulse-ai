@@ -55,3 +55,21 @@ configuração do framework para trocar isso.
 
 AUD-09 decide por último: enquanto o cético independente não verificar,
 este relatório não declara o projeto aprovado em definitivo.
+
+## Verificação cética independente (segundo agente, 2026-12-17)
+
+Independência: este verificador não auditou nem corrigiu este repo nas
+passadas anteriores. Método: tarball do HEAD remoto `c7346a15192eb711a2a9c6918fdcd49a58905751`
+baixado e conferido na fonte viva ANTES da leitura deste documento —
+capturas próprias desktop/tablet/mobile olhadas, console/overflow
+medidos, suíte rodada, innerHTML e axe conferidos — e só depois cada
+veredito acima foi confrontado com essa evidência. Folha de contato
+desktop+mobile do lote olhada procurando gêmeo/arquétipo repetido.
+
+Tentativas de refutação e desfecho:
+- AUD-01/02/03: folha de contato olhada — dashboard escuro com sidebar de filtros, sem gêmeo. O título "coberto pela nuvem de palavras" da folha NÃO se reproduz: era a captura rolada até a nuvem; no topo, título e subtítulo íntegros em desktop/tablet/mobile (capturas próprias do Streamlit real com xlsx sintético de 72 vagas: overflowX=0, console 0).
+- AUD-04: axe próprio: só empty-table-header minor e heading-order moderate (best-practice); nenhum serious/critical — veredito se sustenta.
+- AUD-05/06/07: innerHTML zero; suíte 178 passed/1 skipped rodada pelo cético. Tentativa de refutação: clone limpo sem data/ mostra erro de arquivo ausente — mas é estado explicado com orientação de gerar os dados (README e tela), não defeito; não prospera.
+- AUD-08: referências conferem (tema declarado, ColorBrewer, alt nos gráficos).
+
+| AUD-09 | PASSA | cético independente: refutações tentadas acima, prosperadas corrigidas e re-verificadas na mesma passada; nenhum PASSA restante sem sustentação na fonte viva |
