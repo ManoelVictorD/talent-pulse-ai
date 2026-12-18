@@ -40,3 +40,10 @@ data/
 
 # Ignorar arquivos de IDEs populares (Ex: VS Code)
 .vscode/
+
+# higiene elevação ESP-17
+node_modules/
+coverage/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

@@ -194,3 +194,11 @@ Desenvolvido com ❤️ por **Manoel Victor Duarte**
 
 
 Matriz de camadas de testes (baseline A65): [docs/MATRIZ-TESTES.md](docs/MATRIZ-TESTES.md).
+
+## Como usar
+
+```bash
+python3 -m pip install -r requirements.txt  # quando houver
+```
+
+Testes: rode a suíte do repositório antes de qualquer mudança (comando no `package.json`/CI). Contribuição: veja `CONTRIBUTING.md`.
