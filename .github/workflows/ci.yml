@@ -115,6 +115,10 @@ jobs:
 
   codeql:
     name: CodeQL (Python)
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, python]
     runs-on: ubuntu-latest
     timeout-minutes: 30 # CG-010: todo job tem timeout
     permissions:
@@ -126,12 +130,14 @@ jobs:
           persist-credentials: false
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
-          languages: python
+          languages: ${{ matrix.language }}
           # Queries estendidas (camada adicional 2026-12-06): cobre
           # mais padrões que o conjunto padrão, sem remover o Semgrep.
           queries: security-extended
       # Python não precisa de build: init + analyze bastam (sem autobuild).
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          category: "/language:${{ matrix.language }}"
 
   pip-audit:
     name: pip-audit (dependências Python)
