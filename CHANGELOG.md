@@ -9,6 +9,7 @@ O detalhe da auditoria e das fases anteriores está em
 ## [Unreleased]
 
 ### Corrigido (auditoria quíntupla 17/12/2026, frente B)
+- Documentação (20/12/2026): captura real do dashboard no README, gerada localmente com 225 vagas coletadas das APIs públicas na mesma data.
 - Coverage com threshold `fail_under = 70` em `pyproject.toml`
   (ratchet medido 74,4%), executado no CI com `--coverage`.
 - Mutação dirigida com break=100 (`scripts/mutation_check.py`,

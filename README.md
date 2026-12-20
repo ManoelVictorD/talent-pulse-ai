@@ -1,5 +1,10 @@
 # TalentPulse AI: Análise Dinâmica de Vagas de Desenvolvedor Software 🚀
 
+![Captura do dashboard do TalentPulse AI com 225 vagas coletadas das APIs públicas em 20/12/2026, filtros e gráficos de localização e tecnologias.](docs/captura-interface.png)
+
+Captura real da interface, gerada localmente em 20/12/2026 a partir do código deste repositório.
+
+
 ## Visão Geral do Projeto
 
 O **TalentPulse AI** é um projeto de análise de dados que automatiza a coleta, o processamento e a visualização de vagas de emprego para desenvolvedores de software. A coleta usa **APIs públicas de empregos** (Arbeitnow, AI Dev Jobs e Adzuna) e, como fallback, web scraping no Infojobs. Desenvolvido com **Python**, ele fornece insights valiosos sobre as tendências do mercado de trabalho, tecnologias mais demandadas, níveis de experiência e modalidades de contratação.
