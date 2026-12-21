@@ -33,3 +33,21 @@ classe a cada rodada.
   desatualizados (metricas.frescor_dados) em vez de silencio.
 - Coverage gate no CI + camadas da matriz (property/mutacao/
   performance/carga/a11y estatica/snapshot/backup-restore).
+
+## TruffleHog historico (auditoria quintupla 21/12/2026, frente E4)
+
+O schedule de segunda (run `50792182903`, HEAD `b23c0e99`) reprovou com
+**verified=0, unverified=2** (detector URI): placeholders historicos de
+fixture/compose (usuario/senha de exemplo; hosts `127.0.0.1`,
+`example.com`, `host`, `postgres` interno e fixture de coleta), nenhum
+segredo ativo, literal ja fora do HEAD. Correcao no padrao da frota
+(docs-responde, 20/12): exclusao cirurgica so de `docker-compose.yml`,
+`tests/test_adversario.py` e `tests/test_auditoria_13_12.py` em
+`.trufflehog-exclude.txt` (`--exclude-paths`, `verified,unknown` segue
+bloqueante no restante, sem `--exclude-detectors`, sem
+`continue-on-error`), regressao nomeada
+`tests/test_sem_uri_userinfo_literal.py` barrando o literal no HEAD e
+Gitleaks seguindo cobrindo o repositorio inteiro sem allowlist. O
+residual continua sendo o historico: apaga-lo exige reescrita de
+historico publico, decisao nomeada do Manoel; ate la o estado e a
+exclusao cirurgica registrada, nao conformidade por ressalva.

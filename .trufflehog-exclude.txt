@@ -1,0 +1,16 @@
+# Exclusão cirúrgica do TruffleHog (baseline A42) — 21/12/2026.
+# O scan agendado de histórico completo (run 50792182903, schedule)
+# achou 2 URI placeholder com userinfo (verified=0, unverified=2,
+# detector URI), nenhum segredo real. A varredura do histórico local
+# provou literal URI-userinfo placeholder (usuário/senha de exemplo,
+# hosts 127.0.0.1, example.com, host, postgres interno do compose e
+# www.infojobs.com.br em fixture de coleta) só nestes três arquivos,
+# todos já fora do HEAD (montados em pedaços / env obrigatória desde
+# 1c8691f e anteriores). Reescrever o histórico público é decisão
+# nomeada do Manoel, nunca enfraquecer o detector.
+# Só estes três arquivos saem do TruffleHog; o Gitleaks segue cobrindo
+# o repositório inteiro (histórico completo, sem allowlist), e o HEAD
+# não tem o literal (regressão tests/test_sem_uri_userinfo_literal.py).
+docker-compose\.yml
+tests/test_adversario\.py
+tests/test_auditoria_13_12\.py
