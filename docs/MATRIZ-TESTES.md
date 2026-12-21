@@ -13,7 +13,7 @@ nomeado com dono e prazo. Camada com GAP não é conformidade declarada.
 | Contrato/API | evidência | schema/validação de entrada testados na suíte |
 | Sistema | evidência | fluxo completo exercitado pela suíte |
 | E2E/UI | evidência | dashboard Streamlit exercitado via stubs + estrutura verificada em test_elevacao_2026_12_16 — nao e navegador real |
-| Acessibilidade | evidência | estrutura do dashboard verificada estaticamente — nao e axe em navegador real |
+| Acessibilidade | evidência | axe-core real sobre o dashboard Streamlit renderizado em Chromium headless (scripts/axe-streamlit.mjs + fixture sintética, job axe-streamlit do CI, reprova critical/serious) — desde 2026-12-21 |
 | Visual/regressão | evidência | snapshot estrutural do dashboard em test_elevacao_2026_12_16 — nao e screenshot |
 | Performance | evidência | scripts/performance_budget.py + .json (tamanho 157711 bytes medido, budget 181368; runtime desidentificar/frescor medido) no CI, reprova no estouro |
 | Carga | evidência | carga limitada em processo em test_elevacao_2026_12_16 |

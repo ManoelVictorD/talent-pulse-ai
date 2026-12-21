@@ -87,3 +87,31 @@ por linguagem; workflow `CI` reativado via API (`PUT actions/workflows/<id>/enab
 |---|---|---|
 | AUD-06 back-end/API/segurança | PASSA | Matriz CodeQL cobre `javascript-typescript`, `python` com security-extended e category por linguagem; workflow `CI` reativado via API (`PUT actions/workflows/<id>/enable`) antes do push. |
 | AUD-09 cético | PASSA | Linguagens presentes conferidas pela árvore do repo contra a matriz declarada, sem linguagem fora da análise. |
+
+## Varredura semanal 2026-12-21 — ESP-16 gate axe executável na UI Streamlit
+
+Motivo: UI Streamlit real sem gate axe executável (matriz admitia
+"não é axe em navegador real"; axe só documental de 17/12). HEAD
+remoto relido antes da edição:
+`7baaa42dd63261866a1db6d9b82470d181ddb868`, snapshot sincronizado.
+Correção com ferramenta real, não menção:
+
+- `scripts/axe-streamlit.mjs`: Chromium headless (playwright-core
+  pinado em `tools-axe/`) abre o dashboard servido, espera h1 +
+  filtros renderizarem, injeta axe-core 4.14.1 e reprova (exit 1)
+  com qualquer violação critical/serious.
+- `scripts/fixture_axe.py`: 24 vagas sintéticas para renderizar
+  filtros, métricas e gráficos sem dado real.
+- Job `axe-streamlit` no CI: instala `requirements.lock`, gera a
+  fixture, sobe o Streamlit, roda o gate com o Chromium do runner.
+- Primeira execução local achou `heading-order` moderate (h1→h3→h5);
+  hierarquia corrigida na raiz (seção h2, gráfico h3, tamanho visual
+  preservado em CSS). Reexecução: **0 violações** de qualquer nível.
+- Prova negativa executada: página com img sem alt, botão sem nome e
+  input sem label reprova no gate (exit 1, 3 critical nomeadas).
+- Suíte local: 183 testes verdes, 3 skipped preexistentes.
+
+| Auditor | Veredito | Evidência |
+|---|---|---|
+| ESP-16 Acessibilidade | PASSA (gate executável 2026-12-21) | axe real no DOM renderizado, 0 violações, reprova em violação, no HEAD `7baaa42` |
+| AUD-09 Cético | PASSA | gate provado nos dois sentidos (passa limpo, reprova sujo) |

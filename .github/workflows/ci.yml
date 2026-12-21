@@ -325,3 +325,36 @@ jobs:
           advanced-security: false
           online-audits: false
 
+
+  axe-streamlit:
+    name: axe no dashboard Streamlit renderizado (ESP-16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12.16"
+      - name: Instalar dependências do dashboard
+        run: pip install --require-hashes -r requirements.lock
+      - name: Fixture sintética e dashboard no ar
+        run: |
+          python scripts/fixture_axe.py
+          streamlit run dashboard_app.py --server.headless true \
+            --server.port 8511 --server.address 127.0.0.1 \
+            --browser.gatherUsageStats false > /tmp/streamlit-axe.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS -o /dev/null http://127.0.0.1:8511/healthz && break
+            sleep 1
+          done
+          curl -fsS -o /dev/null http://127.0.0.1:8511/healthz
+      - name: axe-core real sobre o DOM renderizado (reprova critical/serious)
+        run: |
+          npm ci --ignore-scripts --prefix tools-axe
+          CHROME_PATH="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium-browser || command -v chromium)"
+          echo "Chromium do runner: $CHROME_PATH"
+          CHROME_PATH="$CHROME_PATH" node scripts/axe-streamlit.mjs http://127.0.0.1:8511/

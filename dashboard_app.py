@@ -97,6 +97,10 @@ st.markdown("""
     h1, h2, h3, h4, h5, h6 {
         color: #00aaff; /* Azul claro para títulos */
     }
+    /* Hierarquia sem salto (axe heading-order, gate ESP-16 21/12):
+       seção é h2 e gráfico é h3; tamanho visual preservado aqui. */
+    section[data-testid="stMain"] h2 { font-size: 1.5rem; }
+    section[data-testid="stMain"] h3 { font-size: 1.05rem; }
     /* Ícones Lucide inline nos títulos (lucide_icons.py): alinhar com o texto */
     svg.lucide-icone {
         vertical-align: -0.15em;
@@ -380,7 +384,7 @@ if df_filtrado.empty:
     st.stop()
 
 # --- Exibição de Resumo (AGORA REATIVO AOS FILTROS E MAIS ESTILIZADO!) ---
-st.markdown(f"<h3>{icone('chart-column', 22)} Resumo da Análise (Dados Filtrados)</h3>", unsafe_allow_html=True)
+st.markdown(f"<h2>{icone('chart-column', 22)} Resumo da Análise (Dados Filtrados)</h2>", unsafe_allow_html=True)
 
 with st.container(border=True):
     col1, col2, col3, col4 = st.columns(4)
@@ -418,7 +422,7 @@ with st.container(border=True):
 st.markdown("---")
 
 # --- Exibição dos Gráficos (TODOS AGORA REATIVOS E COM NOVO LAYOUT!) ---
-st.markdown(f"<h3>{icone('trending-up', 22)} Gráficos de Análise Dinâmica e Tendências</h3>", unsafe_allow_html=True)
+st.markdown(f"<h2>{icone('trending-up', 22)} Gráficos de Análise Dinâmica e Tendências</h2>", unsafe_allow_html=True)
 
 # ### MELHORIA: Estilos de Matplotlib/Seaborn para melhor integração com tema escuro
 sns.set_style("darkgrid") 
@@ -444,7 +448,7 @@ col_graf3, col_graf4 = st.columns(2)
 col_graf5, col_graf6 = st.columns(2) # Espaços para novos gráficos
 
 with col_graf1: # Gráfico 1: Vagas por Localização
-    st.markdown(f"##### {icone('map-pin', 18)} Vagas por Localização", unsafe_allow_html=True)
+    st.markdown(f"### {icone('map-pin', 18)} Vagas por Localização", unsafe_allow_html=True)
     contagem_localizacao = df_filtrado['localizacao'].value_counts()
     if not contagem_localizacao.empty:
         fig_loc, ax_loc = plt.subplots(figsize=(10, 6))
@@ -467,7 +471,7 @@ with col_graf1: # Gráfico 1: Vagas por Localização
 
 
 with col_graf2: # Gráfico 2: Top 10 Tecnologias Mais Procuradas
-    st.markdown(f"##### {icone('laptop', 18)} Tecnologias Mais Procuradas", unsafe_allow_html=True)
+    st.markdown(f"### {icone('laptop', 18)} Tecnologias Mais Procuradas", unsafe_allow_html=True)
     todas_tecnologias_filtradas = []
     for techs_list in df_filtrado['tecnologias_encontradas_list']:
         todas_tecnologias_filtradas.extend(techs_list)
@@ -493,7 +497,7 @@ with col_graf2: # Gráfico 2: Top 10 Tecnologias Mais Procuradas
 
 
 with col_graf3: # Gráfico 3: Níveis de Experiência
-    st.markdown(f"##### {icone('graduation-cap', 18)} Vagas por Nível de Experiência", unsafe_allow_html=True)
+    st.markdown(f"### {icone('graduation-cap', 18)} Vagas por Nível de Experiência", unsafe_allow_html=True)
     contagem_nivel = df_filtrado['nivel_experiencia'].value_counts()
     ordem_niveis = ['Estágio', 'Júnior', 'Pleno', 'Sênior', 'Não Especificado']
     contagem_nivel = contagem_nivel.reindex(ordem_niveis, fill_value=0)
@@ -532,7 +536,7 @@ with col_graf3: # Gráfico 3: Níveis de Experiência
 
 
 with col_graf4: # Gráfico 4: Modalidades de Trabalho
-    st.markdown(f"##### {icone('house', 18)} Vagas por Modalidade de Trabalho", unsafe_allow_html=True)
+    st.markdown(f"### {icone('house', 18)} Vagas por Modalidade de Trabalho", unsafe_allow_html=True)
     contagem_modalidade = df_filtrado['modalidade_trabalho'].value_counts()
     ordem_modalidades = ['Remota', 'Híbrida', 'Presencial', 'Não Especificada']
     contagem_modalidade = contagem_modalidade.reindex(ordem_modalidades, fill_value=0)
@@ -570,7 +574,7 @@ with col_graf4: # Gráfico 4: Modalidades de Trabalho
 # ### NOVO GRÁFICO: Nuvem de Palavras (Word Cloud) para Tecnologias!
 # Este já estava no seu código, mas mantido e agora no col_graf5.
 with col_graf5:
-    st.markdown(f"##### {icone('cloud', 18)} Nuvem de Palavras: Tecnologias Mais Comuns", unsafe_allow_html=True)
+    st.markdown(f"### {icone('cloud', 18)} Nuvem de Palavras: Tecnologias Mais Comuns", unsafe_allow_html=True)
     # Juntar todas as tecnologias em uma única string
     texto_tecnologias = ' '.join(
         [tech for sublist in df_filtrado['tecnologias_encontradas_list'] for tech in sublist if tech.strip() and tech.strip() != 'Nenhuma tecnologia chave encontrada']
@@ -601,7 +605,7 @@ with col_graf5:
 
 # ### NOVO GRÁFICO: Tendência de Vagas ao Longo do Tempo (Plotly Express)
 with col_graf6:
-    st.markdown(f"##### {icone('hourglass', 18)} Tendência de Vagas ao Longo do Tempo", unsafe_allow_html=True)
+    st.markdown(f"### {icone('hourglass', 18)} Tendência de Vagas ao Longo do Tempo", unsafe_allow_html=True)
     # Apenas tenta gerar se a coluna data_coleta existir e tiver dados válidos
     # O acessor .dt só funciona em coluna datetime — sem datas válidas
     # (coluna ausente ou só NaT) o gráfico é omitido em vez de quebrar.
@@ -663,10 +667,10 @@ with col_graf6:
 # ### NOVO GRÁFICO: Heatmap de Correlação entre Tecnologias e Localização/Nível
 # Isso é mais complexo, vamos colocá-lo abaixo dos 2x2 gráficos por enquanto.
 st.markdown("---")
-st.markdown(f"<h3>{icone('flame', 22)} Heatmap de Habilidades vs. Contexto</h3>", unsafe_allow_html=True)
+st.markdown(f"<h2>{icone('flame', 22)} Heatmap de Habilidades vs. Contexto</h2>", unsafe_allow_html=True)
 
 with st.expander("Clique para ver o Heatmap de Tecnologias por Localização", expanded=False): # ### MELHORIA: Expander para organizar
-    st.markdown(f"##### {icone('map', 18)} Frequência de Tecnologias por Localização (Top 10)", unsafe_allow_html=True)
+    st.markdown(f"### {icone('map', 18)} Frequência de Tecnologias por Localização (Top 10)", unsafe_allow_html=True)
     
     # Apenas processa se houver dados e tecnologias
     if (
@@ -730,7 +734,7 @@ with st.expander("Clique para ver o Heatmap de Tecnologias por Localização", e
 st.markdown("---")
 
 # --- Tabela de Vagas (Agora REATIVA e com Paginação/Limite) ---
-st.markdown(f"<h3>{icone('book-open', 22)} Detalhes das Vagas Filtradas</h3>", unsafe_allow_html=True)
+st.markdown(f"<h2>{icone('book-open', 22)} Detalhes das Vagas Filtradas</h2>", unsafe_allow_html=True)
 
 # O slider quebra se o filtro deixar menos de 10 vagas (mínimo > máximo):
 # os limites são calculados a partir do tamanho real do DataFrame filtrado.

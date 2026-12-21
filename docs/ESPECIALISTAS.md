@@ -56,3 +56,14 @@ scanning + push protection, code scanning, branch protection
 anti-force/delete, topics/homepage/descrição coerentes.
 Heartbeat uptime (ESP-20); teste adversarial IA sobre fixtures (ESP-11/21).
 N/A só por superfície inexistente, registrado no relatório do grupo 3.
+
+## Adendo varredura semanal 2026-12-21 — ESP-16
+
+ESP-16 reexercitado no HEAD remoto
+`7baaa42dd63261866a1db6d9b82470d181ddb868` (relido antes da edição):
+gate axe executável real sobre o dashboard Streamlit renderizado
+(`scripts/axe-streamlit.mjs`, job `axe-streamlit` do CI, fixture
+sintética), 0 violações após corrigir a hierarquia de títulos que a
+primeira execução apontou, e prova negativa de que o gate reprova.
+ESP-16 PASSA com evidência executável; detalhe em
+`docs/AUDITORIA-ESPECIALIZADA.md` e `docs/MATRIZ-TESTES.md`.
