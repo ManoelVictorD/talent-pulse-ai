@@ -1,5 +1,6 @@
 # Dependabot — TalentPulse AI
-# Atualizações semanais de dependências (pip) e de actions do GitHub,
+# Atualizações semanais de dependências (pip e npm do gate axe em
+# tools-axe/), de actions do GitHub e da imagem Docker,
 # no máximo 5 PRs abertos por vez, para não inundar a revisão.
 version: 2
 updates:
@@ -22,6 +23,13 @@ updates:
       default-days: 7
   - package-ecosystem: "docker"
     directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+  - package-ecosystem: "npm"
+    directory: "/tools-axe"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
