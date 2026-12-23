@@ -12,12 +12,14 @@ tentativas, reprova alto: ignore sem verificação não passa.
 
 from __future__ import annotations
 
-import json
 import sys
 import time
-import urllib.request
+
+import requests
 
 VERSAO_AFETADA = (13, 0, 0)
+# URL fixa, sem entrada externa: a consulta é só ao índice oficial do
+# Pillow no PyPI. requests já vem no requirements-ci.txt do job.
 URL_PYPI = "https://pypi.org/pypi/Pillow/json"
 
 
@@ -38,11 +40,13 @@ def ultima_versao_pypi(tentativas: int = 3) -> str:
     ultimo_erro: Exception | None = None
     for tentativa in range(tentativas):
         try:
-            req = urllib.request.Request(
-                URL_PYPI, headers={"User-Agent": "talent-pulse-ai-ci"}
+            resp = requests.get(
+                URL_PYPI,
+                headers={"User-Agent": "talent-pulse-ai-ci"},
+                timeout=20,
             )
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                return str(json.load(resp)["info"]["version"])
+            resp.raise_for_status()
+            return str(resp.json()["info"]["version"])
         except Exception as exc:  # rede do CI: tenta de novo, depois falha alto
             ultimo_erro = exc
             if tentativa < tentativas - 1:
