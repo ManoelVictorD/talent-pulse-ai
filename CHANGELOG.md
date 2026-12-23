@@ -8,6 +8,13 @@ O detalhe da auditoria e das fases anteriores está em
 
 ## [Unreleased]
 
+### Corrigido (auditoria mecânica 22/12/2026, frente B)
+- Alerta Dependabot GHSA-rr9w-vmjp-9cg9 (Pillow 13.0.0, sem versão
+  corrigida publicada): guarda executável contra uso de
+  `PIL`/`ImageMath`, ignore do pip-audit restrito ao advisory com
+  expiração automática quando sair Pillow novo e justificativa no
+  SECURITY.md.
+
 ### Corrigido (auditoria quíntupla 17/12/2026, frente B)
 - Documentação (20/12/2026): captura real do dashboard no README, gerada localmente com 225 vagas coletadas das APIs públicas na mesma data.
 - Coverage com threshold `fail_under = 70` em `pyproject.toml`

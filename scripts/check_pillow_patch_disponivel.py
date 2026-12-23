@@ -1,0 +1,76 @@
+"""Expira o ignore temporário do GHSA-rr9w-vmjp-9cg9 no pip-audit.
+
+Enquanto a última versão do Pillow no PyPI for a 13.0.0 (afetada e
+sem versão corrigida publicada em 2026-12-22), o CI ignora só esse
+advisory, com a guarda de não uso em
+``tests/test_pillow_imagemath_guard.py``. Assim que sair versão mais
+nova, este script reprova o job pip-audit até o pin subir em
+``requirements.txt``/``requirements.lock`` e o ``--ignore-vuln``
+ser removido de ``.github/workflows/ci.yml``. Sem rede após as
+tentativas, reprova alto: ignore sem verificação não passa.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+import urllib.request
+
+VERSAO_AFETADA = (13, 0, 0)
+URL_PYPI = "https://pypi.org/pypi/Pillow/json"
+
+
+def parse_versao(texto: str) -> tuple[int, ...]:
+    partes = []
+    for trecho in texto.split("."):
+        digitos = ""
+        for ch in trecho:
+            if ch.isdigit():
+                digitos += ch
+            else:
+                break
+        partes.append(int(digitos) if digitos else 0)
+    return tuple(partes)
+
+
+def ultima_versao_pypi(tentativas: int = 3) -> str:
+    ultimo_erro: Exception | None = None
+    for tentativa in range(tentativas):
+        try:
+            req = urllib.request.Request(
+                URL_PYPI, headers={"User-Agent": "talent-pulse-ai-ci"}
+            )
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return str(json.load(resp)["info"]["version"])
+        except Exception as exc:  # rede do CI: tenta de novo, depois falha alto
+            ultimo_erro = exc
+            if tentativa < tentativas - 1:
+                time.sleep(2 * (tentativa + 1))
+    raise RuntimeError(f"PyPI inacessível após {tentativas} tentativas: {ultimo_erro}")
+
+
+def main() -> int:
+    try:
+        ultima = ultima_versao_pypi()
+    except RuntimeError as exc:
+        print(f"ERRO: {exc}", file=sys.stderr)
+        return 1
+    if parse_versao(ultima) > VERSAO_AFETADA:
+        print(
+            f"Pillow {ultima} publicado: suba o pin de 13.0.0 em "
+            "requirements.txt e requirements.lock, remova o "
+            "--ignore-vuln GHSA-rr9w-vmjp-9cg9 do ci.yml e apague "
+            "este script.",
+            file=sys.stderr,
+        )
+        return 1
+    print(
+        f"Pillow {ultima} continua sendo a última versão: sem correção "
+        "publicada para GHSA-rr9w-vmjp-9cg9, ignore temporário válido."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

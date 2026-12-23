@@ -127,6 +127,22 @@ relate-o como vulnerabilidade em vez de usá-lo.
   o CI roda Bandit, Semgrep, CodeQL (security-extended), pip-audit,
   Gitleaks e Trivy a cada push e pull request
   (`.github/workflows/ci.yml`).
+- **GHSA-rr9w-vmjp-9cg9 (Pillow, 2026-12-22):** o advisory afeta
+  Pillow até 13.0.0 (divisão e módulo do `ImageMath` com operando -1
+  sobre imagem de modo `I` de TIFF forjado, derrubando o processo) e
+  em 2026-12-22 não há versão corrigida publicada: 13.0.0 é a última
+  no PyPI e o alerta do Dependabot traz `first_patched_version`
+  nulo. Downgrade reabriria dezenas de CVEs já corrigidos e pin de
+  commit de desenvolvimento quebraria o lock com hashes e o build
+  Docker. Mitigação aplicada: nenhum módulo do projeto importa
+  `PIL` (o Pillow é só transitivo de matplotlib, wordcloud e
+  streamlit), com guarda executável em
+  `tests/test_pillow_imagemath_guard.py` reprovando qualquer uso de
+  `PIL`/`ImageMath`; o pip-audit ignora só este advisory e o script
+  `scripts/check_pillow_patch_disponivel.py` reprova o CI assim que
+  sair Pillow mais novo, até o pin subir e o ignore ser removido. O
+  alerta do Dependabot foi dispensado como código não usado, com
+  esta justificativa.
 - Nenhuma dependência executa código remoto arbitrário em tempo de
   execução; o acesso de rede do projeto em execução é ao Infojobs e
   às APIs de vagas (coleta). O ChromeDriver é pinado
